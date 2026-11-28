@@ -49,12 +49,10 @@ theme nord > "$TEST_LOG/output-again"
 [[ $(cat "$selection") == nord && $(theme) == nord ]]
 [[ $(readlink "$overlay") == nord.conf && -f "$overlay" ]]
 [[ $(last defaults) == "write -g AppleAccentColor -int 4" ]]
-[[ $(last borders) == "active_color=0xff88c0d0 inactive_color=0x804c566a" ]]
 grep -F "$HOME/.local/share/wallpapers/dota-2-nord-dark.jpg" "$TEST_LOG/osascript" > /dev/null
 theme gruvbox > "$TEST_LOG/output-gruvbox"
 [[ $(cat "$selection") == gruvbox && ! -e "$overlay" && ! -L "$overlay" ]]
 [[ $(last defaults) == "write -g AppleAccentColor -int 1" ]]
-[[ $(last borders) == "active_color=0xfffabd2f inactive_color=0x80665c54" ]]
 [[ $(last osascript) == *"/pink-floyd-gruvbox-dark.jpg\"" ]]
 printf 'PASSED: switch\n'
 

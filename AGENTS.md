@@ -59,7 +59,8 @@ This repository grew by addition. Prefer the change that removes something.
 - **Guides describe the present.** No status, history, migration steps, trial
   results or test logs. Those belong in the pull request.
 - **Tests guard harm.** Add a test only for data loss or the security
-  boundary. Never assert colours, message text or config values.
+  boundary. Never assert colours, message text or config values. Tests live
+  in `_tests/` and run from `just test`, which must pass inside the VM.
 - **Two languages.** New logic is TypeScript, which Node 24 runs directly, or
   Lua where Neovim or Rex requires it. zsh is for the rc files only. Add no
   shell scripts and no embedded Python. Existing shell scripts may be fixed or

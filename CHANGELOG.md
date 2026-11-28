@@ -6,6 +6,8 @@ test transcripts and intermediate fixes live in `git log`; entries through
 
 ## 202611
 
+- 20261128: `just check` and `just test` replace the separate test commands.
+  Every suite now runs in the agent VM as well, after `just test-deps`.
 - 20261128: Rex Delete refuses a worktree with an unfinished rebase, merge or
   bisect, or a detached HEAD no branch keeps, and its confirmation names the
   ignored files that go with the checkout.

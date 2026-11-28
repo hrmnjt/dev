@@ -240,24 +240,16 @@ To deploy, quit running agents and follow [Pi deployment](../pi/README.md#deploy
 
 ## Checks
 
-Branch-local fixture tests after installing the shared dependencies:
-
 ```bash
-node --test _tests/gondolin/*.test.mjs _tests/pi/*.test.mjs
-just doctor --only-check
+just test-deps   # once, and again after a pin bump
+just check
+just test
 ```
 
-Run related shell regressions from the [root health checks](../README.md#checking-repository-and-host-health)
-when changing those scripts.
-
-Pi suites need Pi's Node SDK. They use `PI_TEST_SDK_ROOT`, a Node install behind
-`~/.pi/agent/bin/pi`, `_scratch/pi-sdk`, then Homebrew. A Bun-binary Pi ships no
-Node SDK; install a disposable, Git-ignored copy matching it:
-
-```bash
-npm install --ignore-scripts --prefix _scratch/pi-sdk \
-  "@earendil-works/pi-coding-agent@$(~/.pi/agent/bin/pi --version)"
-```
+`just test-deps` installs the launcher's exact SDK and a Pi SDK into the
+Git-ignored `_tests/.deps/`, never into the launcher's own directory, so the
+suites also run in an agent VM. Pi suites prefer the installed Pi's own Node
+SDK when it has one; `PI_TEST_SDK_ROOT` overrides.
 
 Unit tests use real VFS providers and HTTP substitution hooks,
 synthetic tokens, fake VM transports, isolated Git repositories and synthetic

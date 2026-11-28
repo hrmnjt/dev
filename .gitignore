@@ -15,4 +15,5 @@ pi/.pi/agent/usage-data/
 
 # Branch-local dependencies, downloads and disposable fixtures
 /_scratch/
+/_tests/.deps/
 gondolin/.config/gondolin/node_modules/

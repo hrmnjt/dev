@@ -78,6 +78,4 @@ Rex theme if it is too faint.
 
 Zsh owns `FZF_DEFAULT_OPTS`, `GLOW_STYLE`, `LG_CONFIG_FILE` and
 `STARSHIP_CONFIG`, and uses each Nord file only once Stow has deployed it. The
-switch is checked by `./_scripts/tests/theme.sh`, Rex's action by
-`./_scripts/tests/rex-worktrees.sh`, and Claude's launch theme by
-`_tests/gondolin/session.test.mjs`.
+switch, Rex's action and Claude's launch theme are covered by `just test`.

@@ -14,7 +14,7 @@ mapped by lightness onto the [Nord palette](../NORD.md#palette): nord0 to nord3
 for shadows, the frost blues nord10, nord9 and nord8 for mid-tones and nord4 to
 nord6 for highlights, darkened to the original's brightness, with the logo in
 nord11. To change either image, replace the file and update its path in
-`_scripts/theme.sh` and `_scripts/tests/theme.sh`.
+`_scripts/theme.sh` and `_tests/scripts/theme.sh`.
 
 `just theme` sets the selected theme's wallpaper on every desktop, together
 with dark mode and the accent colour; re-run it to reapply:
