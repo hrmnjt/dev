@@ -16,7 +16,12 @@ const suite = path.join(here, "worktrees.lua");
 function onPath(name: string): string | undefined {
   for (const dir of (process.env.PATH ?? "").split(path.delimiter)) {
     const candidate = path.join(dir, name);
-    try { fs.accessSync(candidate, fs.constants.X_OK); return candidate; } catch { /* Keep looking. */ }
+    try {
+      fs.accessSync(candidate, fs.constants.X_OK);
+      return candidate;
+    } catch {
+      /* Keep looking. */
+    }
   }
 }
 
@@ -35,7 +40,18 @@ test("Rex worktree lifecycle suite", t => {
     ? [rex, "--autostart=false", "do", suite, ...inputs, "--json"]
     : [luajit!, path.join(here, "runtime.lua"), `test=${suite}`, ...inputs];
   t.diagnostic(rex ? "running inside Rex" : "running under LuaJIT with the stand-in runtime");
-  const result = spawnSync(command[0], command.slice(1), { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  const result = spawnSync(command[0], command.slice(1), {
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  });
   const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
-  assert.equal(result.status, 0, output.split("\n").filter(line => !line.startsWith("PASS ")).slice(-20).join("\n"));
+  assert.equal(
+    result.status,
+    0,
+    output
+      .split("\n")
+      .filter(line => !line.startsWith("PASS "))
+      .slice(-20)
+      .join("\n"),
+  );
 });

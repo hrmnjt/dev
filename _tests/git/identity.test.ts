@@ -13,15 +13,32 @@ import { test, type TestContext } from "node:test";
 const root = path.resolve(import.meta.dirname, "../..");
 const tracked = path.join(root, "git/.config/git");
 
-function git(home: string, cwd: string, args: string[], extra: Record<string, string> = {}): string {
-  const env = { PATH: process.env.PATH ?? "", HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"),
-    GIT_CONFIG_NOSYSTEM: "1", LC_ALL: "C", ...extra };
-  return execFileSync("git", ["-C", cwd, "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", ...args],
-    { env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+function git(
+  home: string,
+  cwd: string,
+  args: string[],
+  extra: Record<string, string> = {},
+): string {
+  const env = {
+    PATH: process.env.PATH ?? "",
+    HOME: home,
+    XDG_CONFIG_HOME: path.join(home, ".config"),
+    GIT_CONFIG_NOSYSTEM: "1",
+    LC_ALL: "C",
+    ...extra,
+  };
+  return execFileSync(
+    "git",
+    ["-C", cwd, "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", ...args],
+    { env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+  ).trim();
 }
 function attempt(run: () => string): { value?: string; stderr: string } {
-  try { return { value: run(), stderr: "" }; }
-  catch (error) { return { stderr: String((error as { stderr?: unknown }).stderr ?? error) }; }
+  try {
+    return { value: run(), stderr: "" };
+  } catch (error) {
+    return { stderr: String((error as { stderr?: unknown }).stderr ?? error) };
+  }
 }
 // A home whose path has no symlinked ancestor: includeIf compares real paths.
 function home(t: TestContext): string {
@@ -35,8 +52,12 @@ function repository(base: string, relative: string): string {
   git(base, dir, ["init", "-q", "--template="]);
   return dir;
 }
-const emailIn = (base: string, dir: string) => attempt(() => git(base, dir, ["config", "--includes", "--get", "user.email"])).value ?? "";
-const trackedEmail = (file: string) => execFileSync("git", ["config", "--file", path.join(tracked, file), "--get", "user.email"], { encoding: "utf8" }).trim();
+const emailIn = (base: string, dir: string) =>
+  attempt(() => git(base, dir, ["config", "--includes", "--get", "user.email"])).value ?? "";
+const trackedEmail = (file: string) =>
+  execFileSync("git", ["config", "--file", path.join(tracked, file), "--get", "user.email"], {
+    encoding: "utf8",
+  }).trim();
 
 test("the tracked Git config selects an identity by path and gives none elsewhere", t => {
   const base = home(t);
@@ -59,18 +80,34 @@ test("the tracked Git config selects an identity by path and gives none elsewher
   assert.equal(emailIn(base, linked), trackedEmail("config.personal"));
 });
 
-for (const settings of ["claude/.claude/settings.json", "claude/.config/agent-vm/claude/settings.json"]) {
+for (const settings of [
+  "claude/.claude/settings.json",
+  "claude/.config/agent-vm/claude/settings.json",
+]) {
   test(`${settings} stops Git from inventing an identity`, t => {
     const base = home(t);
     const repo = repository(base, "code/unknown/check");
-    const env: Record<string, string> = JSON.parse(fs.readFileSync(path.join(root, settings), "utf8")).env ?? {};
-    const forced = Object.fromEntries(Object.entries(env).filter(([key]) => /^GIT_CONFIG_(COUNT|KEY_\d+|VALUE_\d+)$/.test(key)));
+    const env: Record<string, string> =
+      JSON.parse(fs.readFileSync(path.join(root, settings), "utf8")).env ?? {};
+    const forced = Object.fromEntries(
+      Object.entries(env).filter(([key]) => /^GIT_CONFIG_(COUNT|KEY_\d+|VALUE_\d+)$/.test(key)),
+    );
     // A name is supplied and the address is left for Git to guess from EMAIL.
     const guessable = { GIT_AUTHOR_NAME: "Fixture", EMAIL: "guessed@fixture.invalid" };
-    const ident = (extra: Record<string, string>) => attempt(() => git(base, repo, ["var", "GIT_AUTHOR_IDENT"], { ...guessable, ...extra }));
+    const ident = (extra: Record<string, string>) =>
+      attempt(() => git(base, repo, ["var", "GIT_AUTHOR_IDENT"], { ...guessable, ...extra }));
 
-    assert.match(ident({}).value ?? "", /guessed@fixture\.invalid/, "without the settings Git guesses, so the next check means something");
-    assert.equal(attempt(() => git(base, repo, ["config", "--type=bool", "--get", "user.useConfigOnly"], forced)).value, "true");
+    assert.match(
+      ident({}).value ?? "",
+      /guessed@fixture\.invalid/,
+      "without the settings Git guesses, so the next check means something",
+    );
+    assert.equal(
+      attempt(() =>
+        git(base, repo, ["config", "--type=bool", "--get", "user.useConfigOnly"], forced),
+      ).value,
+      "true",
+    );
     const refused = ident(forced);
     assert.equal(refused.value, undefined, "Git must refuse instead of guessing");
     assert.match(refused.stderr, /auto-detection is disabled/);

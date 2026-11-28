@@ -5,24 +5,33 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const NAME = "@earendil-works/pi-coding-agent";
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)),"../../..");
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const isPackage = dir => {
-  try {return JSON.parse(fs.readFileSync(path.join(dir,"package.json"),"utf8")).name === NAME;}
-  catch {return false;}
+  try {
+    return JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")).name === NAME;
+  } catch {
+    return false;
+  }
 };
 
 export function piSdkRoot() {
   if (process.env.PI_TEST_SDK_ROOT) return process.env.PI_TEST_SDK_ROOT;
   // A Node install of the launcher's ~/.pi/agent/bin/pi leads to its package.
   try {
-    let dir = path.dirname(fs.realpathSync(path.join(os.homedir(),".pi/agent/bin/pi")));
+    let dir = path.dirname(fs.realpathSync(path.join(os.homedir(), ".pi/agent/bin/pi")));
     for (; dir !== path.dirname(dir); dir = path.dirname(dir)) {
       if (isPackage(dir)) return dir;
-      if (isPackage(path.join(dir,"node_modules",NAME))) return path.join(dir,"node_modules",NAME);
+      if (isPackage(path.join(dir, "node_modules", NAME)))
+        return path.join(dir, "node_modules", NAME);
     }
-  } catch { /* No readable host Pi launcher. */ }
+  } catch {
+    /* No readable host Pi launcher. */
+  }
   // A Bun binary ships no Node SDK; `just deps` installs a disposable copy.
-  for (const dir of [path.join("/opt/homebrew/lib/node_modules",NAME),path.join(ROOT,"_tests/.deps/pi/node_modules",NAME)]) {
+  for (const dir of [
+    path.join("/opt/homebrew/lib/node_modules", NAME),
+    path.join(ROOT, "_tests/.deps/pi/node_modules", NAME),
+  ]) {
     if (isPackage(dir)) return dir;
   }
   throw new Error(`Pi SDK not found; run: just deps
