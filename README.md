@@ -156,8 +156,8 @@ just doctor --verbose  # include commands and captured output
 Only `just fmt` changes tracked files. The first run of `check`, `fmt` or
 `test` installs the formatters and what the tests import into the Git-ignored
 `_tests/.deps/`; run `just deps` again after a pin bump. All three run in the
-agent VM as well as on the Mac; a suite that needs Rex or LuaJIT, zsh, Neovim
-or Stow skips with a message when it is missing. The doctor is for the Mac
+agent VM as well as on the Mac; a suite that needs Rex or LuaJIT, or Stow,
+skips with a message when it is missing. The doctor is for the Mac
 only: it inspects packages, Stow links, Pi/Gondolin setup, Keychain expiry and
 app integrations; it does not boot a VM, prove isolation or test a push. See [VM checks](gondolin/README.md#checks) for the opt-in live VM test.
 

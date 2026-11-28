@@ -67,4 +67,4 @@ unstowall:
 # Run on the host Mac after `just stowall`. See NORD.md.
 # Print the selected theme, or switch to gruvbox (the default) or nord.
 theme name="":
-    @/bin/sh ./_scripts/theme.sh {{quote(name)}}
+    @node ./_scripts/theme.ts {{quote(name)}}
