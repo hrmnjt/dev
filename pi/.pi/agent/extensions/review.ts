@@ -32,7 +32,13 @@ import {
   wrapTextWithAnsi,
 } from "@earendil-works/pi-tui";
 
-import { createReviewIndex, diffArgs, reviewGit, type ReviewIndex, type ReviewTarget } from "./lib/review-git.js";
+import {
+  createReviewIndex,
+  diffArgs,
+  reviewGit,
+  type ReviewIndex,
+  type ReviewTarget,
+} from "./lib/review-git.js";
 
 type FileStatus = "added" | "modified" | "deleted" | "renamed" | "binary" | "unknown";
 
@@ -123,11 +129,24 @@ type MouseEvent = {
 
 type Hitbox =
   | { kind: "file"; row: number; colStart: number; colEnd: number; fileIndex: number }
-  | { kind: "diff-line"; row: number; colStart: number; colEnd: number; fileIndex: number; hunkIndex: number; lineIndex: number };
+  | {
+      kind: "diff-line";
+      row: number;
+      colStart: number;
+      colEnd: number;
+      fileIndex: number;
+      hunkIndex: number;
+      lineIndex: number;
+    };
 
 const NVIM_REVIEW_SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "review-nvim.lua");
 
-function runText(command: string, args: string[], cwd: string, env?: NodeJS.ProcessEnv): string | null {
+function runText(
+  command: string,
+  args: string[],
+  cwd: string,
+  env?: NodeJS.ProcessEnv,
+): string | null {
   const result = spawnSync(command, args, {
     cwd,
     env,
@@ -193,7 +212,8 @@ function parseTarget(args: string): ReviewTarget {
   if (!trimmed || trimmed === "HEAD") return { kind: "head" };
   if (trimmed === "staged" || trimmed === "--staged") return { kind: "staged" };
   if (trimmed === "unstaged" || trimmed === "--unstaged") return { kind: "unstaged" };
-  if (trimmed.startsWith("--base ")) return { kind: "base", base: trimmed.slice("--base ".length).trim() || "main" };
+  if (trimmed.startsWith("--base "))
+    return { kind: "base", base: trimmed.slice("--base ".length).trim() || "main" };
   return { kind: "range", range: trimmed };
 }
 
@@ -206,7 +226,7 @@ function parseReviewRequest(args: string): ParsedReviewRequest | { error: string
     return { error: "Choose only one review UI: --tui or --nvim." };
   }
 
-  const targetArgs = tokens.filter((token) => token !== "--tui" && token !== "--nvim").join(" ");
+  const targetArgs = tokens.filter(token => token !== "--tui" && token !== "--nvim").join(" ");
   return {
     mode: hasTui ? "tui" : "nvim",
     target: parseTarget(targetArgs),
@@ -215,11 +235,16 @@ function parseReviewRequest(args: string): ParsedReviewRequest | { error: string
 
 function targetLabel(target: ReviewTarget): string {
   switch (target.kind) {
-    case "head": return "HEAD";
-    case "staged": return "staged";
-    case "unstaged": return "unstaged";
-    case "range": return target.range;
-    case "base": return `${target.base}...working-tree`;
+    case "head":
+      return "HEAD";
+    case "staged":
+      return "staged";
+    case "unstaged":
+      return "unstaged";
+    case "range":
+      return target.range;
+    case "base":
+      return `${target.base}...working-tree`;
   }
 }
 
@@ -246,7 +271,14 @@ function parseMouseEvent(data: string): MouseEvent | null {
   }
 
   const buttonCode = code & 3;
-  const button = buttonCode === 0 ? "left" : buttonCode === 1 ? "middle" : buttonCode === 2 ? "right" : "unknown";
+  const button =
+    buttonCode === 0
+      ? "left"
+      : buttonCode === 1
+        ? "middle"
+        : buttonCode === 2
+          ? "right"
+          : "unknown";
   return { kind: final === "m" ? "release" : "press", button, x, y };
 }
 
@@ -270,12 +302,16 @@ function parseNameStatus(text: string): Map<string, FileStatus> {
     if (!line.trim()) continue;
     const parts = line.split("\t");
     const code = parts[0] || "";
-    const status = code.startsWith("A") ? "added"
-      : code.startsWith("D") ? "deleted"
-      : code.startsWith("R") ? "renamed"
-      : code.startsWith("M") ? "modified"
-      : "unknown";
-    const path = status === "renamed" ? (parts[2] || parts[1] || "") : (parts[1] || "");
+    const status = code.startsWith("A")
+      ? "added"
+      : code.startsWith("D")
+        ? "deleted"
+        : code.startsWith("R")
+          ? "renamed"
+          : code.startsWith("M")
+            ? "modified"
+            : "unknown";
+    const path = status === "renamed" ? parts[2] || parts[1] || "" : parts[1] || "";
     if (path) out.set(path, status);
   }
   return out;
@@ -286,7 +322,11 @@ function stripPrefix(p: string): string | null {
   return p.replace(/^[ab]\//, "");
 }
 
-function parseDiff(raw: string, numstat: Map<string, { additions: number; deletions: number }>, statuses: Map<string, FileStatus>): DiffFile[] {
+function parseDiff(
+  raw: string,
+  numstat: Map<string, { additions: number; deletions: number }>,
+  statuses: Map<string, FileStatus>,
+): DiffFile[] {
   if (raw.trim().length === 0) return [];
   const files: DiffFile[] = [];
   const lines = raw.split("\n");
@@ -324,7 +364,8 @@ function parseDiff(raw: string, numstat: Map<string, { additions: number; deleti
       const oldPath = match?.[1] ?? null;
       const newPath = match?.[2] ?? oldPath;
       const displayPath = newPath || oldPath || "(unknown)";
-      const stats = numstat.get(displayPath) || numstat.get(oldPath || "") || { additions: 0, deletions: 0 };
+      const stats = numstat.get(displayPath) ||
+        numstat.get(oldPath || "") || { additions: 0, deletions: 0 };
       current = {
         oldPath,
         newPath,
@@ -348,7 +389,10 @@ function parseDiff(raw: string, numstat: Map<string, { additions: number; deleti
     if (line.startsWith("+++ ")) {
       file.newPath = stripPrefix(line.slice(4).trim());
       file.displayPath = file.newPath || file.oldPath || file.displayPath;
-      const stats = numstat.get(file.displayPath) || { additions: file.additions, deletions: file.deletions };
+      const stats = numstat.get(file.displayPath) || {
+        additions: file.additions,
+        deletions: file.deletions,
+      };
       file.additions = stats.additions;
       file.deletions = stats.deletions;
       file.status = statuses.get(file.displayPath) || file.status;
@@ -398,15 +442,22 @@ function parseDiff(raw: string, numstat: Map<string, { additions: number; deleti
     }
   }
   finishFile();
-  return files.filter((f) => f.displayPath !== "(unknown)" || f.hunks.length > 0 || f.rawHeader.length > 0);
+  return files.filter(
+    f => f.displayPath !== "(unknown)" || f.hunks.length > 0 || f.rawHeader.length > 0,
+  );
 }
 
-function collectReview(root: string, target: ReviewTarget, env: NodeJS.ProcessEnv): { files: DiffFile[]; context: GitContext; rawDiff: string } {
+function collectReview(
+  root: string,
+  target: ReviewTarget,
+  env: NodeJS.ProcessEnv,
+): { files: DiffFile[]; context: GitContext; rawDiff: string } {
   const context: GitContext = {
     root,
     branch: git(root, ["rev-parse", "--abbrev-ref", "HEAD"], env) || "(unknown)",
     head: git(root, ["rev-parse", "--short", "HEAD"], env) || "(unknown)",
-    upstream: git(root, ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"], env) || "(none)",
+    upstream:
+      git(root, ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"], env) || "(none)",
     status: reviewGit(root, ["status", "--short"], { ...process.env, GIT_OPTIONAL_LOCKS: "0" }),
     diffStat: reviewGit(root, diffArgs(target, ["--stat"]), env),
   };
@@ -451,7 +502,10 @@ function reviewCommentLocation(comment: ReviewComment): string {
 }
 
 function indentBlock(text: string, prefix = "   "): string {
-  return text.split("\n").map((line) => `${prefix}${line}`).join("\n");
+  return text
+    .split("\n")
+    .map(line => `${prefix}${line}`)
+    .join("\n");
 }
 
 function formatReviewCommentForPrompt(comment: ReviewComment, index: number): string {
@@ -510,13 +564,14 @@ ${comments || "(none)"}
 }
 
 function optionalInteger(value: unknown): number | undefined {
-  return Number.isInteger(value) && (value as number) >= 0 ? value as number : undefined;
+  return Number.isInteger(value) && (value as number) >= 0 ? (value as number) : undefined;
 }
 
 function normalizeNvimComment(value: unknown, index: number): ReviewComment | null {
   if (!value || typeof value !== "object") return null;
   const input = value as Record<string, unknown>;
-  if (typeof input.filePath !== "string" || !input.filePath || typeof input.body !== "string") return null;
+  if (typeof input.filePath !== "string" || !input.filePath || typeof input.body !== "string")
+    return null;
 
   let anchor: ReviewCommentAnchor | undefined;
   if (input.anchor && typeof input.anchor === "object") {
@@ -528,9 +583,10 @@ function normalizeNvimComment(value: unknown, index: number): ReviewComment | nu
     anchor = {
       hunkHeader: typeof rawAnchor.hunkHeader === "string" ? rawAnchor.hunkHeader : undefined,
       hunkSection: typeof rawAnchor.hunkSection === "string" ? rawAnchor.hunkSection : undefined,
-      lineKind: lineKind === "context" || lineKind === "add" || lineKind === "del" || lineKind === "meta"
-        ? lineKind
-        : undefined,
+      lineKind:
+        lineKind === "context" || lineKind === "add" || lineKind === "del" || lineKind === "meta"
+          ? lineKind
+          : undefined,
       diffLine: typeof rawAnchor.diffLine === "string" ? rawAnchor.diffLine : undefined,
       context,
     };
@@ -547,7 +603,11 @@ function normalizeNvimComment(value: unknown, index: number): ReviewComment | nu
   };
 }
 
-function parseNvimOutcome(raw: string, exitCode: number | null, spawnError?: Error): NvimReviewOutcome {
+function parseNvimOutcome(
+  raw: string,
+  exitCode: number | null,
+  spawnError?: Error,
+): NvimReviewOutcome {
   if (spawnError) {
     const missing = (spawnError as Error & { code?: string }).code === "ENOENT";
     return {
@@ -562,7 +622,10 @@ function parseNvimOutcome(raw: string, exitCode: number | null, spawnError?: Err
   if (!trimmed) {
     return exitCode === 0
       ? { action: "cancel" }
-      : { action: "error", message: `Neovim exited with code ${exitCode ?? "unknown"} before returning a review.` };
+      : {
+          action: "error",
+          message: `Neovim exited with code ${exitCode ?? "unknown"} before returning a review.`,
+        };
   }
 
   try {
@@ -572,7 +635,8 @@ function parseNvimOutcome(raw: string, exitCode: number | null, spawnError?: Err
     if (payload.action === "error") {
       return {
         action: "error",
-        message: typeof payload.message === "string" ? payload.message : "The Neovim review UI failed.",
+        message:
+          typeof payload.message === "string" ? payload.message : "The Neovim review UI failed.",
       };
     }
     if (payload.action !== "submit" || !Array.isArray(payload.comments)) {
@@ -581,7 +645,9 @@ function parseNvimOutcome(raw: string, exitCode: number | null, spawnError?: Err
 
     const comments = payload.comments
       .map(normalizeNvimComment)
-      .filter((comment): comment is ReviewComment => comment !== null && comment.body.trim().length > 0);
+      .filter(
+        (comment): comment is ReviewComment => comment !== null && comment.body.trim().length > 0,
+      );
     if (comments.length !== payload.comments.length) throw new Error("invalid review comment");
     return { action: "submit", comments };
   } catch (error) {
@@ -592,7 +658,12 @@ function parseNvimOutcome(raw: string, exitCode: number | null, spawnError?: Err
   }
 }
 
-async function openNvimReview(root: string, target: ReviewTarget, env: NodeJS.ProcessEnv, ctx: ExtensionContext): Promise<NvimReviewOutcome> {
+async function openNvimReview(
+  root: string,
+  target: ReviewTarget,
+  env: NodeJS.ProcessEnv,
+  ctx: ExtensionContext,
+): Promise<NvimReviewOutcome> {
   return ctx.ui.custom<NvimReviewOutcome>((tui, _theme, _keybindings, done) => {
     let outcome: NvimReviewOutcome = { action: "cancel" };
     let stopped = false;
@@ -607,12 +678,7 @@ async function openNvimReview(root: string, target: ReviewTarget, env: NodeJS.Pr
       stopped = true;
       process.stdout.write("\x1b[2J\x1b[H");
 
-      const command = [
-        "git",
-        "-c",
-        "core.quotePath=false",
-        ...diffArgs(target, ["--unified=6"]),
-      ];
+      const command = ["git", "-c", "core.quotePath=false", ...diffArgs(target, ["--unified=6"])];
       const result = spawnSync(
         "nvim",
         ["-n", "-i", "NONE", "/dev/null", "-c", "lua dofile(vim.env.PI_REVIEW_LUA)"],
@@ -695,15 +761,21 @@ class HelpComponent implements Component {
       const styled = raw && !raw.startsWith(" ") ? this.bold(raw) : raw;
       out.push(this.dim("│") + pad("  " + styled) + this.dim("│"));
     }
-    while (out.length < height - 1) out.push(this.dim("│") + " ".repeat(contentWidth) + this.dim("│"));
+    while (out.length < height - 1)
+      out.push(this.dim("│") + " ".repeat(contentWidth) + this.dim("│"));
     out.push(this.dim("╰" + "─".repeat(boxWidth - 2) + "╯"));
     return out;
   }
 }
 
 export class ReviewComponent implements Component, Focusable {
-  get focused(): boolean { return this.editor.focused; }
-  set focused(value: boolean) { this.editor.focused = value; this.invalidate(); }
+  get focused(): boolean {
+    return this.editor.focused;
+  }
+  set focused(value: boolean) {
+    this.editor.focused = value;
+    this.invalidate();
+  }
   private files: DiffFile[];
   private target: ReviewTarget;
   private tui: TUI;
@@ -725,7 +797,12 @@ export class ReviewComponent implements Component, Focusable {
   private hitboxes: Hitbox[] = [];
   private lastRenderTopRow = 1;
   private lastRenderLineCount = 0;
-  private diffBounds: { rowStart: number; rowEnd: number; colStart: number; colEnd: number } | null = null;
+  private diffBounds: {
+    rowStart: number;
+    rowEnd: number;
+    colStart: number;
+    colEnd: number;
+  } | null = null;
   private mouseEnabled = false;
 
   private dim = (s: string) => `\x1b[2m${s}\x1b[0m`;
@@ -738,7 +815,12 @@ export class ReviewComponent implements Component, Focusable {
   private white = (s: string) => `\x1b[97m${s}\x1b[0m`;
   private inverse = (s: string) => `\x1b[7m${s}\x1b[0m`;
 
-  constructor(files: DiffFile[], target: ReviewTarget, tui: TUI, done: (result: ReviewResult | null) => void) {
+  constructor(
+    files: DiffFile[],
+    target: ReviewTarget,
+    tui: TUI,
+    done: (result: ReviewResult | null) => void,
+  ) {
     this.files = files;
     this.target = target;
     this.tui = tui;
@@ -784,7 +866,9 @@ export class ReviewComponent implements Component, Focusable {
     this.mouseEnabled = false;
   }
 
-  dispose(): void { this.disableMouse(); }
+  dispose(): void {
+    this.disableMouse();
+  }
 
   private finish(result: ReviewResult | null): void {
     this.disableMouse();
@@ -812,13 +896,21 @@ export class ReviewComponent implements Component, Focusable {
     }
     this.selectedFileIndex = Math.max(0, Math.min(this.files.length - 1, this.selectedFileIndex));
     const hunkCount = this.currentFile()?.hunks.length || 0;
-    this.selectedHunkIndex = Math.max(0, Math.min(Math.max(0, hunkCount - 1), this.selectedHunkIndex));
+    this.selectedHunkIndex = Math.max(
+      0,
+      Math.min(Math.max(0, hunkCount - 1), this.selectedHunkIndex),
+    );
     const lineCount = this.currentHunk()?.lines.length || 0;
-    this.selectedLineIndex = Math.max(0, Math.min(Math.max(0, lineCount - 1), this.selectedLineIndex));
+    this.selectedLineIndex = Math.max(
+      0,
+      Math.min(Math.max(0, lineCount - 1), this.selectedLineIndex),
+    );
   }
 
   private commentsFor(filePath: string, hunkIndex?: number): ReviewComment[] {
-    return this.comments.filter((c) => c.filePath === filePath && (hunkIndex === undefined || c.hunkIndex === hunkIndex));
+    return this.comments.filter(
+      c => c.filePath === filePath && (hunkIndex === undefined || c.hunkIndex === hunkIndex),
+    );
   }
 
   private sameLineComment(comment: ReviewComment, line: DiffLine): boolean {
@@ -828,8 +920,14 @@ export class ReviewComponent implements Component, Focusable {
     return false;
   }
 
-  private commentForLine(filePath: string, hunkIndex: number, line: DiffLine): ReviewComment | undefined {
-    return this.comments.find((c) => c.filePath === filePath && c.hunkIndex === hunkIndex && this.sameLineComment(c, line));
+  private commentForLine(
+    filePath: string,
+    hunkIndex: number,
+    line: DiffLine,
+  ): ReviewComment | undefined {
+    return this.comments.find(
+      c => c.filePath === filePath && c.hunkIndex === hunkIndex && this.sameLineComment(c, line),
+    );
   }
 
   private commentForCurrentTarget(): ReviewComment | undefined {
@@ -840,7 +938,13 @@ export class ReviewComponent implements Component, Focusable {
     if (hunk && line && line.kind !== "meta") {
       return this.commentForLine(file.displayPath, this.selectedHunkIndex, line);
     }
-    return this.comments.find((c) => c.filePath === file.displayPath && c.hunkIndex === (hunk ? this.selectedHunkIndex : undefined) && c.newLine === undefined && c.oldLine === undefined);
+    return this.comments.find(
+      c =>
+        c.filePath === file.displayPath &&
+        c.hunkIndex === (hunk ? this.selectedHunkIndex : undefined) &&
+        c.newLine === undefined &&
+        c.oldLine === undefined,
+    );
   }
 
   private selectionMarker(selected: boolean): string {
@@ -860,14 +964,20 @@ export class ReviewComponent implements Component, Focusable {
   private buildAnchorContext(hunk: DiffHunk, selectedLineIndex?: number): string[] {
     if (hunk.lines.length === 0) return [];
     const start = selectedLineIndex === undefined ? 0 : Math.max(0, selectedLineIndex - 2);
-    const end = selectedLineIndex === undefined ? Math.min(hunk.lines.length, 6) : Math.min(hunk.lines.length, selectedLineIndex + 3);
+    const end =
+      selectedLineIndex === undefined
+        ? Math.min(hunk.lines.length, 6)
+        : Math.min(hunk.lines.length, selectedLineIndex + 3);
     return hunk.lines.slice(start, end).map((line, offset) => {
       const lineIndex = start + offset;
       return formatDiffLine(line, lineIndex === selectedLineIndex ? ">" : " ");
     });
   }
 
-  private buildCommentAnchor(hunk: DiffHunk | undefined, line: DiffLine | undefined): ReviewCommentAnchor | undefined {
+  private buildCommentAnchor(
+    hunk: DiffHunk | undefined,
+    line: DiffLine | undefined,
+  ): ReviewCommentAnchor | undefined {
     if (!hunk) return undefined;
     const lineAnchor = line && line.kind !== "meta" ? line : undefined;
     return {
@@ -977,7 +1087,7 @@ export class ReviewComponent implements Component, Focusable {
 
   private saveEditingComment(removeEmpty: boolean): void {
     if (!this.editingCommentId) return;
-    const idx = this.comments.findIndex((c) => c.id === this.editingCommentId);
+    const idx = this.comments.findIndex(c => c.id === this.editingCommentId);
     if (idx < 0) return;
     const body = this.editor.getText();
     if (removeEmpty && body.trim() === "") {
@@ -997,7 +1107,7 @@ export class ReviewComponent implements Component, Focusable {
 
   private cancelCommentEditor(): void {
     if (this.editingCommentId) {
-      const idx = this.comments.findIndex((c) => c.id === this.editingCommentId);
+      const idx = this.comments.findIndex(c => c.id === this.editingCommentId);
       if (idx >= 0 && this.comments[idx]!.body.trim() === "") {
         this.comments.splice(idx, 1);
       }
@@ -1011,17 +1121,17 @@ export class ReviewComponent implements Component, Focusable {
   private deleteCurrentComment(): void {
     const existing = this.commentForCurrentTarget();
     if (!existing) return;
-    this.comments = this.comments.filter((c) => c.id !== existing.id);
+    this.comments = this.comments.filter(c => c.id !== existing.id);
     this.invalidate();
   }
 
   private submit(): void {
-    const actionable = this.comments.filter((c) => c.body.trim().length > 0);
+    const actionable = this.comments.filter(c => c.body.trim().length > 0);
     this.finish({ target: this.target, comments: actionable });
   }
 
   private requestCancel(): void {
-    if (this.comments.some((c) => c.body.trim().length > 0)) {
+    if (this.comments.some(c => c.body.trim().length > 0)) {
       this.mode = "confirm-cancel";
       this.invalidate();
     } else {
@@ -1041,7 +1151,8 @@ export class ReviewComponent implements Component, Focusable {
       button: event.button === "none" ? "unknown" : event.button,
       // Normalized events are component-local and zero-based; legacy hitboxes
       // use one-based columns and an absolute render origin for rows.
-      x: event.x + 1, y: event.y + this.lastRenderTopRow,
+      x: event.x + 1,
+      y: event.y + this.lastRenderTopRow,
     });
     return handled ? { handled: true, focus: true, render: true } : undefined;
   }
@@ -1054,7 +1165,11 @@ export class ReviewComponent implements Component, Focusable {
 
     if (mouse.kind === "wheel-up" || mouse.kind === "wheel-down") {
       if (!this.diffBounds) return false;
-      const inDiff = row >= this.diffBounds.rowStart && row <= this.diffBounds.rowEnd && mouse.x >= this.diffBounds.colStart && mouse.x <= this.diffBounds.colEnd;
+      const inDiff =
+        row >= this.diffBounds.rowStart &&
+        row <= this.diffBounds.rowEnd &&
+        mouse.x >= this.diffBounds.colStart &&
+        mouse.x <= this.diffBounds.colEnd;
       if (!inDiff) return false;
       const amount = mouse.kind === "wheel-up" ? -3 : 3;
       for (let i = 0; i < Math.abs(amount); i++) this.moveLine(amount > 0 ? 1 : -1);
@@ -1064,7 +1179,9 @@ export class ReviewComponent implements Component, Focusable {
 
     if (mouse.kind !== "press" || mouse.button !== "left") return false;
 
-    const hit = this.hitboxes.find((h) => h.row === row && mouse.x >= h.colStart && mouse.x <= h.colEnd);
+    const hit = this.hitboxes.find(
+      h => h.row === row && mouse.x >= h.colStart && mouse.x <= h.colEnd,
+    );
     if (!hit) return false;
 
     if (hit.kind === "file") {
@@ -1174,12 +1291,31 @@ export class ReviewComponent implements Component, Focusable {
       }
     }
 
-    if (data === "g") { this.pendingKey = "g"; return; }
-    if (data === "d") { this.pendingKey = "d"; return; }
+    if (data === "g") {
+      this.pendingKey = "g";
+      return;
+    }
+    if (data === "d") {
+      this.pendingKey = "d";
+      return;
+    }
 
-    if (data === "q") { this.requestCancel(); this.tui.requestRender(); return; }
-    if (matchesKey(data, Key.escape)) { this.requestCancel(); this.tui.requestRender(); return; }
-    if (data === "?") { this.mode = "help"; this.invalidate(); this.tui.requestRender(); return; }
+    if (data === "q") {
+      this.requestCancel();
+      this.tui.requestRender();
+      return;
+    }
+    if (matchesKey(data, Key.escape)) {
+      this.requestCancel();
+      this.tui.requestRender();
+      return;
+    }
+    if (data === "?") {
+      this.mode = "help";
+      this.invalidate();
+      this.tui.requestRender();
+      return;
+    }
     if (matchesKey(data, Key.tab)) {
       this.focusPane = this.focusPane === "files" ? "diff" : "files";
       this.invalidate();
@@ -1213,14 +1349,49 @@ export class ReviewComponent implements Component, Focusable {
       this.tui.requestRender();
       return;
     }
-    if (data === "h" || matchesKey(data, Key.left)) { this.moveFile(-1); this.tui.requestRender(); return; }
-    if (data === "l" || matchesKey(data, Key.right) || matchesKey(data, Key.enter)) { this.moveFile(1); this.tui.requestRender(); return; }
-    if (data === "n") { this.moveHunk(1); this.tui.requestRender(); return; }
-    if (data === "N" || data === "p") { this.moveHunk(-1); this.tui.requestRender(); return; }
-    if (matchesKey(data, Key.ctrl("u"))) { this.diffScrollOffset = Math.max(0, this.diffScrollOffset - 10); this.invalidate(); this.tui.requestRender(); return; }
-    if (matchesKey(data, Key.ctrl("d"))) { this.diffScrollOffset += 10; this.invalidate(); this.tui.requestRender(); return; }
-    if (data === "c") { this.startComment(); this.tui.requestRender(); return; }
-    if (data === "s") { this.mode = "confirm-submit"; this.invalidate(); this.tui.requestRender(); return; }
+    if (data === "h" || matchesKey(data, Key.left)) {
+      this.moveFile(-1);
+      this.tui.requestRender();
+      return;
+    }
+    if (data === "l" || matchesKey(data, Key.right) || matchesKey(data, Key.enter)) {
+      this.moveFile(1);
+      this.tui.requestRender();
+      return;
+    }
+    if (data === "n") {
+      this.moveHunk(1);
+      this.tui.requestRender();
+      return;
+    }
+    if (data === "N" || data === "p") {
+      this.moveHunk(-1);
+      this.tui.requestRender();
+      return;
+    }
+    if (matchesKey(data, Key.ctrl("u"))) {
+      this.diffScrollOffset = Math.max(0, this.diffScrollOffset - 10);
+      this.invalidate();
+      this.tui.requestRender();
+      return;
+    }
+    if (matchesKey(data, Key.ctrl("d"))) {
+      this.diffScrollOffset += 10;
+      this.invalidate();
+      this.tui.requestRender();
+      return;
+    }
+    if (data === "c") {
+      this.startComment();
+      this.tui.requestRender();
+      return;
+    }
+    if (data === "s") {
+      this.mode = "confirm-submit";
+      this.invalidate();
+      this.tui.requestRender();
+      return;
+    }
   }
 
   render(width: number): string[] {
@@ -1255,7 +1426,16 @@ export class ReviewComponent implements Component, Focusable {
   }
 
   private statusLabel(status: FileStatus): string {
-    const label = status === "added" ? "A" : status === "deleted" ? "D" : status === "renamed" ? "R" : status === "binary" ? "B" : "M";
+    const label =
+      status === "added"
+        ? "A"
+        : status === "deleted"
+          ? "D"
+          : status === "renamed"
+            ? "R"
+            : status === "binary"
+              ? "B"
+              : "M";
     if (status === "added") return this.green(label);
     if (status === "deleted") return this.red(label);
     if (status === "renamed" || status === "binary") return this.yellow(label);
@@ -1290,14 +1470,22 @@ export class ReviewComponent implements Component, Focusable {
     if (!file) return [this.pad(this.dim("No file selected"), width), " ".repeat(width)];
 
     const { dir, base } = this.splitDisplayPath(file.displayPath);
-    const count = this.commentsFor(file.displayPath).filter((c) => c.body.trim()).length;
+    const count = this.commentsFor(file.displayPath).filter(c => c.body.trim()).length;
     const comments = count > 0 ? this.yellow(`  ${count}c`) : "";
     const position = this.dim(`${this.selectedFileIndex + 1}/${this.files.length}`);
     const additions = file.additions > 0 ? this.green(`+${file.additions}`) : this.dim("+0");
     const deletions = file.deletions > 0 ? this.red(`-${file.deletions}`) : this.dim("-0");
 
-    const first = this.joinLeftRight(`${this.statusLabel(file.status)} ${this.bold(base)}`, `${position}${comments}`, width);
-    const second = this.joinLeftRight(this.dim(dir ? `${dir}/` : "./"), `${additions} ${deletions}`, width);
+    const first = this.joinLeftRight(
+      `${this.statusLabel(file.status)} ${this.bold(base)}`,
+      `${position}${comments}`,
+      width,
+    );
+    const second = this.joinLeftRight(
+      this.dim(dir ? `${dir}/` : "./"),
+      `${additions} ${deletions}`,
+      width,
+    );
     return [first, second];
   }
 
@@ -1305,12 +1493,18 @@ export class ReviewComponent implements Component, Focusable {
     const rows: string[] = [];
     const maxOffset = Math.max(0, this.files.length - height);
     this.fileScrollOffset = Math.max(0, Math.min(maxOffset, this.fileScrollOffset));
-    if (this.selectedFileIndex < this.fileScrollOffset) this.fileScrollOffset = this.selectedFileIndex;
-    if (this.selectedFileIndex >= this.fileScrollOffset + height) this.fileScrollOffset = this.selectedFileIndex - height + 1;
+    if (this.selectedFileIndex < this.fileScrollOffset)
+      this.fileScrollOffset = this.selectedFileIndex;
+    if (this.selectedFileIndex >= this.fileScrollOffset + height)
+      this.fileScrollOffset = this.selectedFileIndex - height + 1;
 
-    for (let i = this.fileScrollOffset; i < Math.min(this.files.length, this.fileScrollOffset + height); i++) {
+    for (
+      let i = this.fileScrollOffset;
+      i < Math.min(this.files.length, this.fileScrollOffset + height);
+      i++
+    ) {
       const file = this.files[i]!;
-      const count = this.commentsFor(file.displayPath).filter((c) => c.body.trim()).length;
+      const count = this.commentsFor(file.displayPath).filter(c => c.body.trim()).length;
       const selected = i === this.selectedFileIndex;
       const prefix = selected ? this.dim("›") : " ";
       const stat = `${file.additions > 0 ? `+${file.additions}` : "+0"} ${file.deletions > 0 ? `-${file.deletions}` : "-0"}`;
@@ -1321,19 +1515,40 @@ export class ReviewComponent implements Component, Focusable {
       row = truncateToWidth(row, Math.max(1, room));
       row = this.pad(row, room) + " " + statText;
       rows.push(this.pad(row, width));
-      this.hitboxes.push({ kind: "file", row: rowStart + rows.length - 1, colStart, colEnd: colStart + width - 1, fileIndex: i });
+      this.hitboxes.push({
+        kind: "file",
+        row: rowStart + rows.length - 1,
+        colStart,
+        colEnd: colStart + width - 1,
+        fileIndex: i,
+      });
     }
     while (rows.length < height) rows.push(" ".repeat(width));
     return rows;
   }
 
-  private diffRows(width: number, height: number, rowStart = 0, colStart = 1, includeFileTitle = true): string[] {
+  private diffRows(
+    width: number,
+    height: number,
+    rowStart = 0,
+    colStart = 1,
+    includeFileTitle = true,
+  ): string[] {
     const file = this.currentFile();
     const rows: string[] = [];
     if (!file) return Array.from({ length: height }, () => " ".repeat(width));
 
-    const source: { text: string; hunkIndex?: number; lineIndex?: number; isSelectedHunk?: boolean; isSelectedLine?: boolean }[] = [];
-    if (includeFileTitle) source.push({ text: this.bold(file.displayPath) + this.dim(`  ${file.additions}+ ${file.deletions}-`) });
+    const source: {
+      text: string;
+      hunkIndex?: number;
+      lineIndex?: number;
+      isSelectedHunk?: boolean;
+      isSelectedLine?: boolean;
+    }[] = [];
+    if (includeFileTitle)
+      source.push({
+        text: this.bold(file.displayPath) + this.dim(`  ${file.additions}+ ${file.deletions}-`),
+      });
     if (file.binary) source.push({ text: this.yellow("Binary file changed") });
     if (file.hunks.length === 0) {
       for (const header of file.rawHeader.slice(0, 20)) source.push({ text: this.gray(header) });
@@ -1341,13 +1556,18 @@ export class ReviewComponent implements Component, Focusable {
 
     for (let h = 0; h < file.hunks.length; h++) {
       const hunk = file.hunks[h]!;
-      const count = this.commentsFor(file.displayPath, h).filter((c) => c.body.trim()).length;
+      const count = this.commentsFor(file.displayPath, h).filter(c => c.body.trim()).length;
       const marker = count > 0 ? this.yellow(`  [${count} comment${count === 1 ? "" : "s"}]`) : "";
       const selectedHunk = h === this.selectedHunkIndex && hunk.lines.length === 0;
-      source.push({ text: `${this.selectionMarker(selectedHunk)} ${this.cyan(hunk.header)}${marker}`, hunkIndex: h, isSelectedHunk: selectedHunk });
+      source.push({
+        text: `${this.selectionMarker(selectedHunk)} ${this.cyan(hunk.header)}${marker}`,
+        hunkIndex: h,
+        isSelectedHunk: selectedHunk,
+      });
       for (let li = 0; li < hunk.lines.length; li++) {
         const line = hunk.lines[li]!;
-        const lineComment = line.kind === "meta" ? undefined : this.commentForLine(file.displayPath, h, line);
+        const lineComment =
+          line.kind === "meta" ? undefined : this.commentForLine(file.displayPath, h, line);
         const commentMarker = lineComment?.body.trim() ? this.yellow("  [comment]") : "";
         const selectedLine = h === this.selectedHunkIndex && li === this.selectedLineIndex;
         source.push({
@@ -1359,7 +1579,7 @@ export class ReviewComponent implements Component, Focusable {
       }
     }
 
-    const selectedRow = source.findIndex((r) => r.isSelectedLine || r.isSelectedHunk);
+    const selectedRow = source.findIndex(r => r.isSelectedLine || r.isSelectedHunk);
     if (selectedRow >= 0) {
       const margin = Math.max(1, Math.min(4, Math.floor(height / 4)));
       const topThreshold = this.diffScrollOffset + margin;
@@ -1373,7 +1593,11 @@ export class ReviewComponent implements Component, Focusable {
     const maxOffset = Math.max(0, source.length - height);
     this.diffScrollOffset = Math.max(0, Math.min(maxOffset, this.diffScrollOffset));
 
-    for (let i = this.diffScrollOffset; i < Math.min(source.length, this.diffScrollOffset + height); i++) {
+    for (
+      let i = this.diffScrollOffset;
+      i < Math.min(source.length, this.diffScrollOffset + height);
+      i++
+    ) {
       const row = source[i]!;
       rows.push(this.pad(row.text, width));
       if (row.hunkIndex !== undefined && row.lineIndex !== undefined) {
@@ -1398,11 +1622,23 @@ export class ReviewComponent implements Component, Focusable {
     const hunk = this.currentHunk();
     const line = this.currentLine();
     const selectedLine = line && line.kind !== "meta" ? line : undefined;
-    const lineLabel = selectedLine?.newLine !== undefined ? `, new line ${selectedLine.newLine}` : selectedLine?.oldLine !== undefined ? `, old line ${selectedLine.oldLine}` : "";
-    const target = file ? `${file.displayPath}${hunk ? `, hunk ${this.selectedHunkIndex + 1}${lineLabel}` : ""}` : "(none)";
+    const lineLabel =
+      selectedLine?.newLine !== undefined
+        ? `, new line ${selectedLine.newLine}`
+        : selectedLine?.oldLine !== undefined
+          ? `, old line ${selectedLine.oldLine}`
+          : "";
+    const target = file
+      ? `${file.displayPath}${hunk ? `, hunk ${this.selectedHunkIndex + 1}${lineLabel}` : ""}`
+      : "(none)";
     this.addWrappedRows(rows, `${this.bold("Comment target:")} `, target, width);
     if (selectedLine) {
-      this.addWrappedRows(rows, `${this.bold("Selected line:")} `, this.colorDiffLine(selectedLine), width);
+      this.addWrappedRows(
+        rows,
+        `${this.bold("Selected line:")} `,
+        this.colorDiffLine(selectedLine),
+        width,
+      );
     } else if (hunk) {
       this.addWrappedRows(rows, `${this.bold("Hunk:")} `, hunk.header, width);
     }
@@ -1417,13 +1653,30 @@ export class ReviewComponent implements Component, Focusable {
     } else {
       const current = this.commentForCurrentTarget();
       if (current && current.body.trim()) {
-        rows.push(this.pad(this.yellow(selectedLine ? "Current line comment:" : "Current hunk comment:"), width));
+        rows.push(
+          this.pad(
+            this.yellow(selectedLine ? "Current line comment:" : "Current hunk comment:"),
+            width,
+          ),
+        );
         const available = Math.max(1, height - rows.length);
-        for (const wrapped of wrapTextWithAnsi(current.body.trim(), width - 2).slice(0, available)) {
+        for (const wrapped of wrapTextWithAnsi(current.body.trim(), width - 2).slice(
+          0,
+          available,
+        )) {
           rows.push(this.pad("  " + wrapped, width));
         }
       } else {
-        rows.push(this.pad(this.dim(selectedLine ? "Press c to add a comment for this line." : "Press c to add a comment for this hunk."), width));
+        rows.push(
+          this.pad(
+            this.dim(
+              selectedLine
+                ? "Press c to add a comment for this line."
+                : "Press c to add a comment for this hunk.",
+            ),
+            width,
+          ),
+        );
       }
     }
     while (rows.length < height) rows.push(" ".repeat(width));
@@ -1435,12 +1688,19 @@ export class ReviewComponent implements Component, Focusable {
     const lines: string[] = [];
     const contentWidth = width - 2;
     const bodyHeight = Math.max(5, height - 9);
-    const commentCount = this.comments.filter((c) => c.body.trim()).length;
+    const commentCount = this.comments.filter(c => c.body.trim()).length;
     const [fileHeader, pathHeader] = this.fileHeaderRows(contentWidth);
 
     const title = ` Review: ${targetLabel(this.target)} `;
     lines.push(this.border(width, "╭", "─", "╮"));
-    lines.push(this.dim("│") + this.pad(this.bold(title) + this.dim(`Files: ${this.files.length}  Comments: ${commentCount}`), contentWidth) + this.dim("│"));
+    lines.push(
+      this.dim("│") +
+        this.pad(
+          this.bold(title) + this.dim(`Files: ${this.files.length}  Comments: ${commentCount}`),
+          contentWidth,
+        ) +
+        this.dim("│"),
+    );
     lines.push(this.dim("├" + "─".repeat(width - 2) + "┤"));
     lines.push(this.dim("│") + fileHeader + this.dim("│"));
     lines.push(this.dim("│") + pathHeader + this.dim("│"));
@@ -1448,7 +1708,12 @@ export class ReviewComponent implements Component, Focusable {
 
     const bodyRowStart = 6;
     const diffRows = this.diffRows(contentWidth, bodyHeight, bodyRowStart, 2, false);
-    this.diffBounds = { rowStart: bodyRowStart, rowEnd: bodyRowStart + bodyHeight - 1, colStart: 2, colEnd: width - 1 };
+    this.diffBounds = {
+      rowStart: bodyRowStart,
+      rowEnd: bodyRowStart + bodyHeight - 1,
+      colStart: 2,
+      colEnd: width - 1,
+    };
     for (const row of diffRows) lines.push(this.dim("│") + row + this.dim("│"));
 
     lines.push(this.dim("├") + this.dim("─".repeat(width - 2)) + this.dim("┤"));
@@ -1462,13 +1727,23 @@ export class ReviewComponent implements Component, Focusable {
     const lines: string[] = [];
     const bodyHeight = Math.max(5, height - 6);
     lines.push(this.border(width, "╭", "─", "╮"));
-    const tabs = ["files", "diff"].map((p) => p === this.focusPane ? this.inverse(` ${p} `) : ` ${p} `).join(" ");
+    const tabs = ["files", "diff"]
+      .map(p => (p === this.focusPane ? this.inverse(` ${p} `) : ` ${p} `))
+      .join(" ");
     lines.push(this.dim("│") + this.pad(tabs, width - 2) + this.dim("│"));
     lines.push(this.dim("├") + this.dim("─".repeat(width - 2)) + this.dim("┤"));
     const bodyRowStart = 3;
-    const rows = this.focusPane === "files" ? this.renderFileRows(width - 2, bodyHeight, bodyRowStart, 2)
-      : this.diffRows(width - 2, bodyHeight, bodyRowStart, 2);
-    if (this.focusPane === "diff") this.diffBounds = { rowStart: bodyRowStart, rowEnd: bodyRowStart + bodyHeight - 1, colStart: 2, colEnd: width - 1 };
+    const rows =
+      this.focusPane === "files"
+        ? this.renderFileRows(width - 2, bodyHeight, bodyRowStart, 2)
+        : this.diffRows(width - 2, bodyHeight, bodyRowStart, 2);
+    if (this.focusPane === "diff")
+      this.diffBounds = {
+        rowStart: bodyRowStart,
+        rowEnd: bodyRowStart + bodyHeight - 1,
+        colStart: 2,
+        colEnd: width - 1,
+      };
     for (const row of rows) lines.push(this.dim("│") + row + this.dim("│"));
     lines.push(this.dim("├") + this.dim("─".repeat(width - 2)) + this.dim("┤"));
     lines.push(this.dim("│") + this.footer(width - 2) + this.dim("│"));
@@ -1477,11 +1752,12 @@ export class ReviewComponent implements Component, Focusable {
   }
 
   private footer(width: number): string {
-    let text = this.mode === "edit-comment"
-      ? "Enter save comment · Esc cancel"
-      : width < 100
-        ? "j/k line · click/select · wheel scroll · c comment · s submit · ? help · q quit"
-        : "j/k line · h/l file · click select · wheel scroll · c comment · dd delete · s submit · ? help · q quit";
+    let text =
+      this.mode === "edit-comment"
+        ? "Enter save comment · Esc cancel"
+        : width < 100
+          ? "j/k line · click/select · wheel scroll · c comment · s submit · ? help · q quit"
+          : "j/k line · h/l file · click select · wheel scroll · c comment · dd delete · s submit · ? help · q quit";
     return this.pad(this.dim(truncateToWidth(text, width)), width);
   }
 
@@ -1512,23 +1788,32 @@ export class ReviewComponent implements Component, Focusable {
       return this.centerBox(lines, width, this.commentRows(dialogWidth, 12));
     }
     if (this.mode === "confirm-submit") {
-      const actionable = this.comments.filter((c) => c.body.trim());
-      const content = [this.bold(`Submit ${actionable.length} comment${actionable.length === 1 ? "" : "s"}?`), ""];
+      const actionable = this.comments.filter(c => c.body.trim());
+      const content = [
+        this.bold(`Submit ${actionable.length} comment${actionable.length === 1 ? "" : "s"}?`),
+        "",
+      ];
       for (const [i, c] of actionable.entries()) {
         content.push(`${i + 1}. ${reviewCommentLocation(c)}`);
         if (c.anchor?.diffLine) content.push(this.dim(`   ${c.anchor.diffLine}`));
         else if (c.anchor?.hunkHeader) content.push(this.dim(`   ${c.anchor.hunkHeader}`));
-        content.push(...wrapTextWithAnsi(`   ${c.body.trim()}`, Math.min(80, width - 12)).slice(0, 4));
+        content.push(
+          ...wrapTextWithAnsi(`   ${c.body.trim()}`, Math.min(80, width - 12)).slice(0, 4),
+        );
         content.push("");
       }
       content.push("Enter/y submit · Esc/n return");
-      return this.centerBox(lines, width, content.slice(0, Math.max(8, this.tui.terminal.rows - 10)));
+      return this.centerBox(
+        lines,
+        width,
+        content.slice(0, Math.max(8, this.tui.terminal.rows - 10)),
+      );
     }
     if (this.mode === "confirm-cancel") {
       return this.centerBox(lines, width, [
         this.bold("Discard review comments?"),
         "",
-        `${this.comments.filter((c) => c.body.trim()).length} comment(s) will be lost.`,
+        `${this.comments.filter(c => c.body.trim()).length} comment(s) will be lost.`,
         "",
         "Enter/y discard · Esc/n return",
       ]);
@@ -1537,13 +1822,18 @@ export class ReviewComponent implements Component, Focusable {
   }
 
   private centerBox(base: string[], width: number, content: string[]): string[] {
-    const boxWidth = Math.min(width - 4, Math.max(50, Math.min(90, Math.max(...content.map((l) => visibleWidth(l)), 30) + 6)));
+    const boxWidth = Math.min(
+      width - 4,
+      Math.max(50, Math.min(90, Math.max(...content.map(l => visibleWidth(l)), 30) + 6)),
+    );
     const start = Math.max(1, Math.floor((base.length - content.length - 2) / 2));
     const leftPad = Math.max(0, Math.floor((width - boxWidth) / 2));
     const overlay: string[] = [];
     overlay.push(" ".repeat(leftPad) + this.dim("╭" + "─".repeat(boxWidth - 2) + "╮"));
     for (const line of content) {
-      overlay.push(" ".repeat(leftPad) + this.dim("│") + this.pad("  " + line, boxWidth - 2) + this.dim("│"));
+      overlay.push(
+        " ".repeat(leftPad) + this.dim("│") + this.pad("  " + line, boxWidth - 2) + this.dim("│"),
+      );
     }
     overlay.push(" ".repeat(leftPad) + this.dim("╰" + "─".repeat(boxWidth - 2) + "╯"));
 
@@ -1555,7 +1845,12 @@ export class ReviewComponent implements Component, Focusable {
   }
 }
 
-async function review(pi: ExtensionAPI, args: string, ctx: ExtensionContext, activeIndexes: Set<ReviewIndex>) {
+async function review(
+  pi: ExtensionAPI,
+  args: string,
+  ctx: ExtensionContext,
+  activeIndexes: Set<ReviewIndex>,
+) {
   const trimmedArgs = args.trim();
   if (trimmedArgs === "help" || trimmedArgs === "--help" || trimmedArgs === "-h") {
     if (ctx.mode !== "tui") {
@@ -1616,7 +1911,10 @@ async function review(pi: ExtensionAPI, args: string, ctx: ExtensionContext, act
       });
     }
   } catch (error) {
-    ctx.ui.notify(`Could not review changes: ${error instanceof Error ? error.message : String(error)}`, "error");
+    ctx.ui.notify(
+      `Could not review changes: ${error instanceof Error ? error.message : String(error)}`,
+      "error",
+    );
     return;
   } finally {
     if (index) {

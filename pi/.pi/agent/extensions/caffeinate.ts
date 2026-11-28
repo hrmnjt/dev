@@ -1,9 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 
-import type {
-  ExtensionAPI,
-  ExtensionContext,
-} from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 const IS_MACOS = process.platform === "darwin";
 const CAFFEINATE_PATH = "/usr/bin/caffeinate";
@@ -18,15 +15,13 @@ export default function (pi: ExtensionAPI) {
   function start(ctx: ExtensionContext): void {
     if (!IS_MACOS || caffeinateProcess) return;
 
-    const child = spawn(
-      CAFFEINATE_PATH,
-      ["-i", "-s", "-w", String(process.pid)],
-      { stdio: "ignore" },
-    );
+    const child = spawn(CAFFEINATE_PATH, ["-i", "-s", "-w", String(process.pid)], {
+      stdio: "ignore",
+    });
     caffeinateProcess = child;
     child.unref();
 
-    child.once("error", (error) => {
+    child.once("error", error => {
       if (caffeinateProcess !== child) return;
       caffeinateProcess = undefined;
       notifyError(ctx, `Caffeinate failed: ${error.message}`);
@@ -36,9 +31,7 @@ export default function (pi: ExtensionAPI) {
       if (caffeinateProcess !== child) return;
       caffeinateProcess = undefined;
 
-      const reason = signal
-        ? `signal ${signal}`
-        : `exit code ${code ?? "unknown"}`;
+      const reason = signal ? `signal ${signal}` : `exit code ${code ?? "unknown"}`;
       notifyError(ctx, `Caffeinate stopped unexpectedly (${reason})`);
     });
   }

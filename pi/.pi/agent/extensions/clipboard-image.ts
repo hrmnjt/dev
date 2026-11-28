@@ -14,8 +14,7 @@ import path from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 const MAX_CLIPBOARD_IMAGE_BYTES = 50 * 1024 * 1024;
-const UUID_PATTERN =
-  "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+const UUID_PATTERN = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const CLIPBOARD_FILE_NAME_PATTERN = new RegExp(
   `^pi-clipboard-${UUID_PATTERN}\\.(png|jpe?g|gif|webp)$`,
   "i",
@@ -48,20 +47,14 @@ function escapeRegExp(value: string): string {
 
 function clipboardPathPattern(tempDir: string): RegExp {
   const prefix = `${path.join(tempDir, "pi-clipboard-")}`;
-  return new RegExp(
-    `${escapeRegExp(prefix)}${UUID_PATTERN}\\.(?:png|jpe?g|gif|webp)`,
-    "gi",
-  );
+  return new RegExp(`${escapeRegExp(prefix)}${UUID_PATTERN}\\.(?:png|jpe?g|gif|webp)`, "gi");
 }
 
 function mimeTypeFor(filePath: string): string | null {
   return MIME_TYPES[path.extname(filePath).slice(1).toLowerCase()] ?? null;
 }
 
-async function readClipboardImage(
-  filePath: string,
-  tempDir: string,
-): Promise<ImageContent> {
+async function readClipboardImage(filePath: string, tempDir: string): Promise<ImageContent> {
   const resolvedTempDir = path.resolve(tempDir);
   const resolvedPath = path.resolve(filePath);
   const fileName = path.basename(resolvedPath);
@@ -79,11 +72,7 @@ async function readClipboardImage(
     fs.lstat(resolvedPath),
   ]);
 
-  if (
-    !stat.isFile() ||
-    stat.isSymbolicLink() ||
-    path.dirname(realPath) !== realTempDir
-  ) {
+  if (!stat.isFile() || stat.isSymbolicLink() || path.dirname(realPath) !== realTempDir) {
     throw new Error("clipboard image is not a regular temp file");
   }
   if (stat.size > MAX_CLIPBOARD_IMAGE_BYTES) {
@@ -122,17 +111,11 @@ export async function transformClipboardImagePaths(
       const image = await readClipboardImage(filePath, tempDir);
       images.push(image);
       attachedPaths.push(filePath);
-      transformedText = transformedText.replaceAll(
-        filePath,
-        "[Clipboard image attached]",
-      );
+      transformedText = transformedText.replaceAll(filePath, "[Clipboard image attached]");
       await fs.unlink(filePath).catch(() => {});
     } catch {
       failedPaths.push(filePath);
-      transformedText = transformedText.replaceAll(
-        filePath,
-        "[Clipboard image unavailable]",
-      );
+      transformedText = transformedText.replaceAll(filePath, "[Clipboard image unavailable]");
     }
   }
 
@@ -164,11 +147,7 @@ export default function (pi: ExtensionAPI) {
       return { action: "continue" };
     }
 
-    if (
-      result.attachedPaths.length > 0 &&
-      ctx.model &&
-      !ctx.model.input.includes("image")
-    ) {
+    if (result.attachedPaths.length > 0 && ctx.model && !ctx.model.input.includes("image")) {
       ctx.ui.notify(
         `Attached ${result.attachedPaths.length} clipboard image${result.attachedPaths.length === 1 ? "" : "s"}, but the current model does not advertise image input`,
         "warning",
