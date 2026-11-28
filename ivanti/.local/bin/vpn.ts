@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Controls the Ivanti Secure Access VPN from the terminal. Ivanti has no CLI on
-// macOS, so this does what a hand would: open its menu bar item, read the
-// state from the item names, and click Connect, Disconnect, Suspend or Resume,
-// all in one visit to the menu. Credentials stay with Ivanti's own window.
+// macOS, so this reads the state from the names of its menu bar items and
+// presses Connect, Disconnect, Suspend or Resume through System Events, without
+// opening the menu. Credentials stay with Ivanti's own window.
 //
 // Usage: vpn {connect|c|disconnect|d|suspend|s|resume|r|status|st}
 // The links vc, vd, vs, vr and vst run one command each, and zsh/.zshenv sets
@@ -73,45 +73,14 @@ function osascript(args: string[]): string {
   fail("Could not control the Ivanti menu.", (result.stderr || result.error?.message || "").trim());
 }
 
-// Opening the menu is the one step still written in AppleScript, because only
-// AppleScript can send a click without waiting for the answer. Clicking a menu
-// bar item holds System Events until the menu closes, so the click is sent
-// blind and System Events is restarted (macOS respawns it at once) before
-// anything else is asked of it.
-//
-// Two pauses keep this reliable: 0.3s for the menu to draw, 0.1s for System
-// Events to come back. If clicks start to miss, raise the first one.
-async function openMenu(): Promise<void> {
-  const target = `application process "${PROCESS}"`;
-  const answer = osascript([
-    "-e",
-    `tell application "System Events" to if not (exists ${target}) then return "missing"`,
-    "-e",
-    "ignoring application responses",
-    "-e",
-    `tell application "System Events" to click menu bar item 1 of menu bar 2 of ${target}`,
-    "-e",
-    "end ignoring",
-  ]);
-  if (answer === "missing") {
-    console.log("Ivanti Secure Access Client is not running.");
-    console.log("Start it from /Applications and try again.");
-    process.exit(1);
-  }
-  await new Promise(resolve => setTimeout(resolve, 300));
-  spawnSync("killall", ["System Events"], { stdio: "ignore" });
-  await new Promise(resolve => setTimeout(resolve, 100));
-}
-
 declare const Application: (name: string) => any;
-declare function delay(seconds: number): void;
 // Runs inside osascript as JavaScript for Automation, not in Node, so it may
-// use nothing from this file. With the menu open, it reads the state from the
-// item names, then clicks the action for that state in the VPN's submenu, or
-// closes the menu when there is none.
+// use nothing from this file. It reads the state from the item names, then
+// presses the action for that state in the VPN's submenu, if there is one.
 function drive(request: { process: string; vpn: string; click: Clicks }): string {
-  const events = Application("System Events");
-  const menu = events.processes.byName(request.process).menuBars[1].menuBarItems[0].menus[0];
+  const app = Application("System Events").processes.byName(request.process);
+  if (!app.exists()) return JSON.stringify({ running: false });
+  const menu = app.menuBars[1].menuBarItems[0].menus[0];
   const names: string[] = menu.menuItems
     .name()
     .map((name: string | null) => (name ?? "").toLowerCase());
@@ -120,20 +89,9 @@ function drive(request: { process: string; vpn: string; click: Clicks }): string
   else if (names.some(name => name.includes("suspended"))) state = "suspended";
   const action = request.click[state];
   if (action) {
-    const entry = menu.menuItems.byName(request.vpn);
-    entry.click();
-    delay(0.1);
-    entry.menus.byName(request.vpn).menuItems.byName(action).click();
-  } else {
-    // Nothing to click, so close the menu if it is still open. This asks the
-    // menu itself: an Escape keystroke lands in the terminal when it is not.
-    try {
-      menu.actions.byName("AXCancel").perform();
-    } catch {
-      // Already closed.
-    }
+    menu.menuItems.byName(request.vpn).menus.byName(request.vpn).menuItems.byName(action).click();
   }
-  return JSON.stringify({ state, clicked: action ?? null });
+  return JSON.stringify({ running: true, state, clicked: action ?? null });
 }
 
 if (!VPN) {
@@ -157,11 +115,15 @@ if (!plan) {
   console.log(USAGE);
   process.exit(1);
 }
-await openMenu();
 const request = { process: PROCESS, vpn: VPN, click: plan.click };
-const { state, clicked } = JSON.parse(
+const { running, state, clicked } = JSON.parse(
   osascript(["-l", "JavaScript", "-e", `(${drive})(${JSON.stringify(request)})`]),
-) as { state: State; clicked: string | null };
+) as { running: boolean; state: State; clicked: string | null };
+if (!running) {
+  console.log("Ivanti Secure Access Client is not running.");
+  console.log("Start it from /Applications and try again.");
+  process.exit(1);
+}
 if (command === "status") {
   console.log(`VPN is ${state}`);
   process.exitCode = { connected: 0, disconnected: 1, suspended: 2 }[state];

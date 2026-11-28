@@ -18,13 +18,9 @@ ivanti/
     └── vst     # vpn status
 ```
 
-The script clicks the Ivanti menu bar icon, reads available menu items to
-detect state (connected/suspended/disconnected), and clicks the right action
-in a **single menu interaction**. The menu logic is JavaScript for Automation,
-run by `osascript`. Opening the menu is the one AppleScript sentence left: only
-AppleScript can send a click without waiting, and System Events hangs on a
-menu bar click otherwise. `killall "System Events"` then clears it (macOS
-respawns it immediately — safe).
+The script reads the names of Ivanti's menu bar items to detect the state
+(connected/suspended/disconnected) and presses the right action, without
+opening the menu. It is JavaScript for Automation, run by `osascript`.
 
 ## What this enables
 
