@@ -69,7 +69,7 @@ exec zsh -l
 
 # 10. Configure Git and GitHub SSH
 mkdir -p ~/code/work/doh
-./_scripts/sshsetup.sh
+./_scripts/sshsetup.ts
 # Add the copied public key at https://github.com/settings/keys
 ssh -T git@github.com
 # After SSH authentication succeeds, update this checkout:
