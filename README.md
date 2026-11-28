@@ -98,8 +98,8 @@ agent-vm doctor
 just theme gruvbox
 
 # 12.1. Review and apply intentional behavioral defaults
-./_scripts/macos-defaults.sh preview
-./_scripts/macos-defaults.sh apply
+./_scripts/macos-defaults.ts preview
+./_scripts/macos-defaults.ts apply
 
 # 13. Local models
 # 13.1. Deploy the llama.cpp package based on llama/README.md
@@ -166,7 +166,7 @@ app integrations; it does not boot a VM, prove isolation or test a push. See [VM
 Preview the tracked behavioral defaults before changing the host:
 
 ```bash
-./_scripts/macos-defaults.sh preview
+./_scripts/macos-defaults.ts preview
 ```
 
 `apply` creates a timestamped backup of every managed key that would change,
@@ -176,10 +176,10 @@ so restoration can either write its previous typed value or remove an override
 that was previously absent.
 
 ```bash
-./_scripts/macos-defaults.sh apply
-./_scripts/macos-defaults.sh backups
-./_scripts/macos-defaults.sh restore latest
-./_scripts/macos-defaults.sh restore <backup-directory>
+./_scripts/macos-defaults.ts apply
+./_scripts/macos-defaults.ts backups
+./_scripts/macos-defaults.ts restore latest
+./_scripts/macos-defaults.ts restore <backup-directory>
 ```
 
 A restore first captures the current state as another backup. The script does
