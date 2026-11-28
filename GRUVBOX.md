@@ -36,7 +36,7 @@ differ even when its editor and terminal surfaces match.
 | Claude Code | `claude/.config/agent-vm/claude/themes/gruvbox-dark-hard.json` | Native custom-theme tokens use classic foreground/accent colors, Dark Hard surfaces, and muted green/red diff backgrounds; Ghostty owns the terminal background. |
 | Rex | `rex/.config/rex/themes/gruvbox-dark-hard` | Ghostty-format import with matching cursor/selection colors; app-owned chrome. `rex/README.md` records manual typography/sRGB choices and theme refresh commands during beta. |
 | AeroSpace borders | `aerospace/.config/aerospace/aerospace.toml` | Bright yellow active, subdued gray inactive. The native workspace indicator is styled in AeroSpace's UI. |
-| macOS and wallpaper | `_scripts/theme.sh`, `wallpapers/` | Dark mode, native orange accent, tracked Pink Floyd Gruvbox wallpaper. |
+| macOS and wallpaper | `_scripts/theme.ts`, `wallpapers/` | Dark mode, native orange accent, tracked Pink Floyd Gruvbox wallpaper. |
 | Brave | Manual setup in `README.md` | Gruvbox Slate browser theme; not managed by this repository. |
 | Obsidian | Not themed here yet | A CSS snippet remains a separate optional visual project. |
 
