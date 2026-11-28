@@ -68,9 +68,9 @@ histedit() {
   print -- "history reloaded from $HISTFILE"
 }
 
-# Router lifecycle and status command. Invoke through sh so the Stow link does
-# not depend on the source file's executable mode.
-alias llm='/bin/sh "$HOME/.local/bin/llm"'
+# Router lifecycle and status command. Invoke through node so the Stow link
+# does not depend on the source file's executable mode.
+alias llm='node "$HOME/.local/bin/llm.ts"'
 
 # Theme for fzf, Glow, Lazygit and Starship: Gruvbox Dark Hard unless
 # `just theme nord` selected Nord. This block owns the four variables below.

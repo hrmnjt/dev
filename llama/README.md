@@ -17,7 +17,7 @@ llama/
 │   └── com.hrmnjt.llama-server.plist # on-demand router LaunchAgent
 └── .local/bin/
     ├── llama-router                  # router command and HF token discovery
-    └── llm                           # host-side router service controller
+    └── llm.ts                        # host-side router service controller
 
 _models/                              # complete router-managed llama.cpp cache
 ~/.cache/huggingface/token            # optional host-local Hugging Face token
