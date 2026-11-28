@@ -160,7 +160,8 @@ is focused rather than duplicated.
 Delete asks **Delete**, with **Cancel** first. The other row names the branch,
 the project and the checkout's path, and lists what it will stop: foreground
 programs in the tab's panes and agents still working or waiting, such as
-`stops nvim, Claude (waiting)`. Esc cancels.
+`stops nvim, Claude (waiting)`. When ignored files will go with the checkout it
+names up to three, such as `deletes ignored .env, node_modules/`. Esc cancels.
 
 ### Projects
 
@@ -195,8 +196,10 @@ ask for the project first, from the same list.
 - Delete only acts on the focused terminal's own worktree and never offers the
   project picker. It refuses primary, dirty, locked, submodule, and
   mixed-directory tabs, duplicate worktree tabs, and unknown/remote blocks in
-  the target tab. It never uses `--force` or deletes a branch. Ignored files
-  follow normal Git worktree-removal behavior.
+  the target tab. It also refuses a worktree with an unfinished rebase, merge,
+  cherry-pick, revert or bisect, and a detached HEAD whose commits no branch or
+  tag keeps. It never uses `--force` or deletes a branch. Git deletes ignored
+  files with the checkout, so the confirmation names them.
 - Delete closes only the target tab, for real, **before** Git removes the
   checkout; sibling tabs and their programs remain untouched. When deleting the
   last tab, it first opens and focuses a primary-checkout shell tab to keep the
