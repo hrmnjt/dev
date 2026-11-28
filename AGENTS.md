@@ -25,9 +25,7 @@ services are blocked except the narrow images-only clipboard bridge and Pi's
 tldraw and WAL host tools.
 
 Homebrew, Stow, live npm installs, image builds, Keychain, GitHub rulesets,
-launchd, VPN and local-model services remain deliberate user steps. Do not merge
-or deploy before host VM acceptance. This worktree/harness may still have the
-previous native sandbox loaded; honor its actual tools and boundary, never route
+launchd, VPN and local-model services remain deliberate user steps. Never route
 blocked writes through host services. Claude cloud sessions remain separate;
 see `claude/README.md` for web Git identity.
 
@@ -38,17 +36,44 @@ Use Conventional Commits-style names when asked to create branches or commits:
 - Branch: `<type>/<scope>/<short-kebab-description>`
 - Commit: `<type>(<scope>): <short imperative summary>`
 
-Common scopes are `pi`, `nvim`, and `meta`; for example,
-`docs/pi/update-readme` and `docs(pi): update setup notes`.
+The scope is the package: `pi`, `gondolin`, `rex`, `nvim`, `zsh` and so on, or
+`theme` for the theme switch. Use `meta` only when a change spans packages. For
+example, `docs/pi/update-readme` and `docs(pi): update setup notes`.
 
 Do not add a fallback Git identity. Identity selection must remain fail-closed,
 and linked worktrees must inherit the identity of their primary repository.
 
+## Rules for every change
+
+This repository grew by addition. Prefer the change that removes something.
+
+- **Two tiers.** Config packages (`aerospace`, `gh`, `ghostty`, `git`, `glow`,
+  `lazygit`, `nvim`, `podman`, `starship`, `wallpapers`, `zed`, `zsh`) are
+  declarative: no tests, and a guide of at most 25 lines. Tools (`gondolin`
+  with `claude`, `pi`, `rex`, `llama`, `ivanti`, `_scripts`) are software:
+  tests for safety, and one guide of at most 120 lines. A guide over its
+  budget shrinks when touched and never grows.
+- **One home per fact.** State a fact in one file and link to it from the
+  others. Before describing the VM boundary, a palette, the theme selection or
+  the Git identity rules, find where it already lives.
+- **Guides describe the present.** No status, history, migration steps, trial
+  results or test logs. Those belong in the pull request.
+- **Tests guard harm.** Add a test only for data loss or the security
+  boundary. Never assert colours, message text or config values.
+- **Two languages.** New logic is TypeScript, which Node 24 runs directly, or
+  Lua where Neovim or Rex requires it. zsh is for the rc files only. Add no
+  shell scripts and no embedded Python. Existing shell scripts may be fixed or
+  shrunk, not extended; they are being ported.
+- **Replace, do not layer.** A change that supersedes something deletes it in
+  the same pull request, with its guide text, checks and tests. Host clean-up
+  steps go in the pull request description. Experiments stay on a branch until
+  adopted.
+
 ## Changelog
 
-For every change, check whether an entry in the root `README.md` changelog
-already exists. If it does, make sure the entry matches what the change
-actually does. If it does not, add one.
+`CHANGELOG.md` records workflow changes worth remembering: something about how
+the machine is used is different. Add one line for such a change. Fixes,
+refactors, pin bumps, tests and guide edits get no entry.
 
 ## Pi development
 
