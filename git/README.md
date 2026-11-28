@@ -66,11 +66,11 @@ the rest of a project's `.claude/` directory.
 
 ## GitHub SSH setup
 
-`./_scripts/sshsetup.sh` (from the repository root) creates or reuses the dated
+`./_scripts/sshsetup.ts` (from the repository root) creates or reuses the dated
 GitHub key, adds a managed Keychain preference block without replacing existing
 host identities, and reuses a reachable SSH agent (including an empty one).
 A private agent is started only when the existing one cannot be reached.
-An existing key can be selected with `./_scripts/sshsetup.sh /path/to/key`;
+An existing key can be selected with `./_scripts/sshsetup.ts /path/to/key`;
 its public half must also exist.
 
 The helper runs on the Mac and changes SSH configuration/Keychain state.

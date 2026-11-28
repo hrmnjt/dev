@@ -6,6 +6,8 @@ test transcripts and intermediate fixes live in `git log`; entries through
 
 ## 202611
 
+- 20261129: The GitHub SSH setup is now `./_scripts/sshsetup.ts`, ported to
+  TypeScript. It behaves as before.
 - 20261128: `just doctor` inspects the Mac only and is TypeScript now.
   `just check` is the two formatters plus a zsh syntax check; the whitespace,
   conflict-marker, shell-syntax, TOML and Git-config checks are gone.
