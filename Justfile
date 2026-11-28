@@ -30,7 +30,7 @@ fmt: _deps
 
 # Run every test suite.
 test: _deps
-    node --test "_tests/{git,gondolin,pi,rex,scripts}/*.test.{mjs,ts}"
+    node --test "_tests/{git,gondolin,pi,rex,scripts}/*.test.ts"
 
 # The formatters, the launcher's exact Gondolin SDK and a Pi SDK matching the
 # installed Pi go into the Git-ignored _tests/.deps, never into the launcher's

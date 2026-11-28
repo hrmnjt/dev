@@ -175,7 +175,7 @@ function pi(): void {
 // The launcher's own doctor prints only status and expiry, never token values.
 function agentVm(): void {
   const config = path.join(home, ".config/gondolin");
-  const cli = path.join(config, "cli.mjs");
+  const cli = path.join(config, "cli.ts");
   if (!fs.existsSync(cli)) return fail("Shared Gondolin launcher missing (see gondolin/README.md)");
   const result = run(process.execPath, [cli, "doctor"], { AGENT_VM_CONFIG: config });
   if (result.ok) return pass("Gondolin image marker and Keychain credentials (not VM proof)");

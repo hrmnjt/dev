@@ -5,10 +5,10 @@ import path from "node:path";
 import { test } from "node:test";
 import { execFileSync, spawnSync } from "node:child_process";
 import { X509Certificate } from "node:crypto";
-import { createSession } from "../../gondolin/.config/gondolin/session.mjs";
-import { imageSpec } from "../../gondolin/.config/gondolin/image.mjs";
-import { launchOptions } from "../../gondolin/.config/gondolin/cli.mjs";
-import { loadGondolin } from "../../gondolin/.config/gondolin/sdk.mjs";
+import { createSession } from "../../gondolin/.config/gondolin/session.ts";
+import { imageSpec } from "../../gondolin/.config/gondolin/image.ts";
+import { launchOptions } from "../../gondolin/.config/gondolin/cli.ts";
+import { loadGondolin } from "../../gondolin/.config/gondolin/sdk.ts";
 import { gondolinSdk, GONDOLIN_DEPS } from "./fixtures/sdk.ts";
 const sdk = await gondolinSdk();
 // The Mac home must never be mounted. A fixture home keeps that check meaningful
@@ -625,7 +625,7 @@ test("Stow simulation excludes npm runtime state and the package README", t => {
   fs.mkdirSync(target);
   fs.copyFileSync("gondolin/.stow-local-ignore", path.join(source, ".stow-local-ignore"));
   fs.writeFileSync(path.join(source, ".config/gondolin/node_modules/example/index.js"), "runtime");
-  fs.writeFileSync(path.join(source, ".config/gondolin/cli.mjs"), "launcher");
+  fs.writeFileSync(path.join(source, ".config/gondolin/cli.ts"), "launcher");
   fs.writeFileSync(path.join(source, "README.md"), "guide");
   const result = spawnSync(
     "stow",
@@ -637,7 +637,7 @@ test("Stow simulation excludes npm runtime state and the package README", t => {
     return;
   }
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stderr, /cli\.mjs/);
+  assert.match(result.stderr, /cli\.ts/);
   assert.doesNotMatch(result.stderr, /node_modules|README/);
   assert.deepEqual(fs.readdirSync(target), []);
 });

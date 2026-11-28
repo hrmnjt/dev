@@ -5,8 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { test } from "node:test";
-import { createSession } from "../../gondolin/.config/gondolin/session.mjs";
-import { quote } from "../../gondolin/.config/gondolin/policy.mjs";
+import { createSession } from "../../gondolin/.config/gondolin/session.ts";
+import { quote } from "../../gondolin/.config/gondolin/policy.ts";
 
 // Needs public internet; it sends no credentials.
 const trustsHttps = `curl -sSfo /dev/null https://example.com && node -e 'fetch("https://example.com").then(r => process.exit(r.ok ? 0 : 1), e => {console.error(e.cause ?? e);process.exit(1);})'`;

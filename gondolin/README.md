@@ -45,8 +45,8 @@ Start a Docker or Podman engine first; Apple's `container` cannot build the imag
 config="$PWD/gondolin/.config/gondolin"
 # Branch-local dependencies only, not ~/.pi/agent or the deployed shared package:
 npm ci --prefix "$config"
-node "$config/cli.mjs" build podman     # or: build docker
-node "$config/cli.mjs" claude
+node "$config/cli.ts" build podman     # or: build docker
+node "$config/cli.ts" claude
 ```
 
 To try **Pi** with the branch extensions, use a temporary profile that
@@ -92,7 +92,7 @@ Every launch, including `pi`, requires the GitHub item, plus Claude's own
 item for Claude. A missing item stops launch with the item name (no
 fallback), so add them before the first launch after deployment.
 
-Before deployment use `node "$config/cli.mjs" claude setup-token`. After deployment
+Before deployment use `node "$config/cli.ts" claude setup-token`. After deployment
 use `claude setup-token`. This one explicit setup command runs in a throwaway VM
 with **no host mounts, state, clipboard proxy or supplied credentials**; only
 Gondolin's read-only TLS interception CA is mounted. Open the URL
@@ -260,7 +260,7 @@ After building, run the host-only checks in a **host terminal**, not through
 agent/model tools:
 
 ```bash
-AGENT_VM_LIVE_TEST=1 node --test _tests/gondolin/live.test.mjs
+AGENT_VM_LIVE_TEST=1 node --test _tests/gondolin/live.test.ts
 agent-vm doctor
 just doctor --verbose
 ```

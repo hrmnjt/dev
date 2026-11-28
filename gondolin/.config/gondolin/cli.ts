@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
-import { parsePreview, agentCommand } from "./policy.mjs";
-import { buildImage, requireImage } from "./image.mjs";
-import { credentialStatus } from "./credentials.mjs";
-import { createSession } from "./session.mjs";
-import { loadGondolin } from "./sdk.mjs";
+import { parsePreview, agentCommand } from "./policy.ts";
+import { buildImage, requireImage } from "./image.ts";
+import { credentialStatus } from "./credentials.ts";
+import { createSession } from "./session.ts";
+import { loadGondolin } from "./sdk.ts";
 
 export function launchOptions(argv) {
   const args = [...argv];

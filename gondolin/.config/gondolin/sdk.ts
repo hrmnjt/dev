@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
-import { CONFIG_DIR, pins } from "./policy.mjs";
+import { CONFIG_DIR, pins } from "./policy.ts";
 export const INSTALL_DIR = process.env.AGENT_VM_CONFIG ?? CONFIG_DIR;
 export async function loadGondolin(directory = INSTALL_DIR) {
   try {

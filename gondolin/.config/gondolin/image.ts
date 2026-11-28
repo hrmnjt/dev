@@ -2,8 +2,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createHash } from "node:crypto";
-import { CONFIG_DIR, pins, readJson } from "./policy.mjs";
-import { loadGondolin } from "./sdk.mjs";
+import { CONFIG_DIR, pins, readJson } from "./policy.ts";
+import { loadGondolin } from "./sdk.ts";
 
 export function imageSpec() {
   const arch = process.arch === "arm64" ? "aarch64" : process.arch === "x64" ? "x86_64" : null;
@@ -12,9 +12,9 @@ export function imageSpec() {
   for (const file of [
     "pins.json",
     "Dockerfile",
-    "guest/clipboard.mjs",
+    "guest/clipboard.ts",
     "guest/agent-enter",
-    "guest/check-clis.mjs",
+    "guest/check-clis.ts",
   ])
     hash.update(file).update(fs.readFileSync(path.join(CONFIG_DIR, file)));
   return { schema: 1, arch, fingerprint: hash.digest("hex"), pins };

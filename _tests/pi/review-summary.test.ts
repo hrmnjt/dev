@@ -6,7 +6,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { piSdkRoot } from "./fixtures/sdk.mjs";
+import { piSdkRoot } from "./fixtures/sdk.ts";
 const sdk = piSdkRoot();
 const require = createRequire(path.join(sdk, "package.json"));
 const jiti = require("jiti").createJiti(import.meta.url, {
