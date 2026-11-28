@@ -2,24 +2,24 @@
 
 # --- Diagnostics ---
 
-# Validate tracked configuration, then inspect the host installation unless
-# --only-check is passed. Use --verbose for command output and diagnostics. This
-# command never repairs or changes the setup.
-[arg("only_check", long="only-check", value="true")]
+# Inspect this Mac's deployed setup. Use --verbose for commands and their
+# output. This command never repairs or changes the setup.
 [arg("verbose", long="verbose", short="v", value="true")]
-@doctor only_check="false" verbose="false":
-    DOCTOR_ONLY_CHECK="{{only_check}}" DOCTOR_VERBOSE="{{verbose}}" /bin/sh ./_scripts/doctor.sh
+@doctor verbose="false":
+    DOCTOR_VERBOSE="{{verbose}}" node ./_scripts/doctor.ts
 
 # --- Checks ---
 
 tools := "_tests/.deps/tools/node_modules/.bin"
 
-# Fail on unformatted TypeScript, JavaScript, JSON or Lua, then run the
-# doctor's repository checks. Changes nothing.
+# Fail on TypeScript, JavaScript, JSON or Lua that is unformatted or does not
+# parse, and on a zsh rc file that does not parse. Changes nothing.
 check: _deps
     {{ tools }}/biome format --reporter=summary
     {{ tools }}/stylua --check --output-format=summary --allow-hidden .
-    @/bin/sh ./_scripts/doctor.sh --only-check
+    zsh -n zsh/.zshenv
+    zsh -n zsh/.zprofile
+    zsh -n zsh/.zshrc
 
 # Format TypeScript, JavaScript, JSON and Lua in place. StyLua runs twice: it
 # settles a long one-line call only on its second pass.
