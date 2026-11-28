@@ -118,6 +118,9 @@ cask "gimp"
 # voice to text local
 cask "handy"
 
+# Games
+cask "steam"
+
 # JetBrains Mono plus Nerd Font glyphs for starship prompt icons in terminals.
 cask "font-jetbrains-mono-nerd-font"
 
