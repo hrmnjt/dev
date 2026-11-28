@@ -233,23 +233,10 @@ didn't resume, run `rex block call -b "$REX_BLOCK" program_resume_records` in
 that pane and read its `untrusted_reason`. A missing worktree tab reopens from
 **Cmd+Shift+O**, and a missing project session from **Cmd+Shift+K**.
 
-### Moving from worktree sessions
-
-Existing sessions and running programs are not moved or closed automatically.
-Open still focuses existing worktree tabs wherever they are. If several sessions
-belong to a project, creating additional tabs stops rather than guessing which
-session to use.
-
-For a clean switch, save/finish the programs in the old worktree sessions, then
-close those sessions yourself (**closing stops their programs**). Keep the
-primary-checkout project session and reopen each missing worktree from
-**Cmd+Shift+O** there. If you closed every project session, use **Cmd+Shift+K**
-first. This does not delete Git worktrees or branches.
-
 ## Checks
 
 Run disposable real-Git fixtures with mocked Rex sessions, tabs, palette
-prompts and menus:
+prompts:
 
 ```bash
 ./_scripts/tests/rex-worktrees.sh

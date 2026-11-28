@@ -3,8 +3,6 @@
 Typed `claude` starts Claude Code pinned **inside the guest image**. See
 [shared setup and branch trials](../gondolin/README.md). The Homebrew Mac CLI and
 desktop app stay installed with their own settings; see [Mac CLI](#mac-cli).
-The image builds and the live VM fixture passes; this candidate still requires
-real-CLI acceptance before deployment.
 
 ## Configuration
 
@@ -32,7 +30,7 @@ sessions or configuration directory are mounted.
   Claude's folder-trust dialog still appears once per new worktree path.
 - Claude's built-in `--worktree` writes under `.claude/worktrees/`, which is
   read-only in the VM; create worktrees with the Rex shortcuts instead.
-- Auto-updates disabled; upgrades mean pin bumps, image rebuild and acceptance.
+- Auto-updates disabled; upgrades mean pin bumps, an image rebuild and a host check.
 - No host command hooks. Native OSC 7501 goes directly through the
   PTY to Rex; no host RPC/socket access is given to the guest.
 - Global settings/instructions/themes are read-only. Runtime history and memory
@@ -57,12 +55,12 @@ Inside a session, edits, commits, branch pushes and PR creation operate on the
 live worktree. GitHub uses the scoped placeholder token and HTTPS, with no SSH
 agent. The user reviews and merges under an enforced main-branch ruleset.
 `Ctrl+V` uses the images-only host proxy; Playwright/Chromium and opt-in ingress
-are provided by the shared image. These actual CLI workflows still need a host trial.
+are provided by the shared image.
 
 Sessions and memory live in
 `~/.local/state/agent-vm/<project key>/claude/home/claude-state`, shared by the
-project's worktrees; `claude --resume` lists only those. A Mac CLI session from
-before the migration still resumes on the Mac with `/opt/homebrew/bin/claude
+project's worktrees; `claude --resume` lists only those. A Mac CLI session
+resumes on the Mac with `/opt/homebrew/bin/claude
 --resume`. To continue one in the VM, copy it from its worktree; the worktree path,
 and so Claude's project folder name, is the same in the VM. Try one session first;
 the Mac copy is left unchanged:
@@ -103,9 +101,6 @@ VM never reads it. Typed `claude` goes to the VM, so start the Mac CLI by path:
 
 The retired Herdr `SessionStart` entry in `claude/.claude/settings.json` still
 needs a deliberate host edit; this tree is read-only in the VM. Keep Rex's hook.
-
-Retiring the Mac CLI or desktop app is a separate later decision, not part of
-this migration.
 
 ## Web sessions
 
