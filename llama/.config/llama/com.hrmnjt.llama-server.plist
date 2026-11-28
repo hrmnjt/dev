@@ -9,7 +9,7 @@
     <array>
         <string>/bin/sh</string>
         <string>-c</string>
-        <string>exec /bin/sh "$HOME/.local/bin/llama-router"</string>
+        <string>exec /opt/homebrew/bin/node "$HOME/.local/bin/llama-router.ts"</string>
     </array>
 
     <key>RunAtLoad</key>
