@@ -124,7 +124,15 @@ function drive(request: { process: string; vpn: string; click: Clicks }): string
     entry.click();
     delay(0.1);
     entry.menus.byName(request.vpn).menuItems.byName(action).click();
-  } else events.keyCode(53); // Escape closes the menu.
+  } else {
+    // Nothing to click, so close the menu if it is still open. This asks the
+    // menu itself: an Escape keystroke lands in the terminal when it is not.
+    try {
+      menu.actions.byName("AXCancel").perform();
+    } catch {
+      // Already closed.
+    }
+  }
   return JSON.stringify({ state, clicked: action ?? null });
 }
 
