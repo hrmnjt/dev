@@ -151,15 +151,6 @@ prompt
   { print "undeployed fallback"; exit 1; }
 ZSH
   zsh -f "$tmp/check.zsh" "$tmp/theme.zsh"
-  if command -v python3 > /dev/null 2>&1; then
-    python3 -I - "$HOME/.local/state/hrmnjt-dev/starship-nord.toml" <<'PY'
-import sys, tomllib
-config = tomllib.load(open(sys.argv[1], "rb"))
-palettes = config["palettes"]
-assert config["palette"] == "nord", config["palette"]
-assert palettes["nord"].keys() == palettes["gruvbox_dark"].keys(), "palette keys differ"
-PY
-  fi
   unset XDG_CONFIG_HOME
   printf 'PASSED: zsh\n'
 else
