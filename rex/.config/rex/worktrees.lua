@@ -24,14 +24,14 @@ local function basename(path) return path:match("([^/]+)$") or "worktree" end
 local function inside(path, root) return path == root or path:sub(1, #root + 1) == root .. "/" end
 local function count(set)
   local n, last = 0, nil
-  for key in pairs(set) do n, last = n + 1, key end
+  for key in pairs(set) do
+    n, last = n + 1, key
+  end
   return n, last
 end
 local function execute(r, argv, options)
   local result = checked(r.exec(argv, options or { timeout = 120 }))
-  if not result.ok then
-    fail(argv[1] .. " failed: " .. trim(result.stderr or result.stdout or ""))
-  end
+  if not result.ok then fail(argv[1] .. " failed: " .. trim(result.stderr or result.stdout or "")) end
   return result.stdout
 end
 local function digest(r, value)
@@ -75,8 +75,7 @@ local ago = M.ago
 -- Unix seconds from an RFC 3339 timestamp, such as program status updated_at.
 function M.epoch(text)
   if type(text) ~= "string" then return nil end
-  local y, mo, d, h, mi, s, zone =
-    text:match("^(%d%d%d%d)-(%d%d)-(%d%d)[Tt ](%d%d):(%d%d):(%d%d)%.?%d*(.*)$")
+  local y, mo, d, h, mi, s, zone = text:match("^(%d%d%d%d)-(%d%d)-(%d%d)[Tt ](%d%d):(%d%d):(%d%d)%.?%d*(.*)$")
   if not y then return nil end
   y, mo = tonumber(y), tonumber(mo)
   if mo <= 2 then y = y - 1 end
@@ -99,7 +98,9 @@ local function reflog_time(path)
   local tail = file:read("*a") or ""
   file:close()
   local latest
-  for stamp in tail:gmatch("> (%d+) [-+]%d%d%d%d\t") do latest = tonumber(stamp) end
+  for stamp in tail:gmatch("> (%d+) [-+]%d%d%d%d\t") do
+    latest = tonumber(stamp)
+  end
   return latest
 end
 
@@ -122,8 +123,7 @@ function Palette:ask(kind, spec)
   local value, why, detail = ui[kind](spec)
   if value ~= nil then return value end
   if why == "cancelled" or why == "timeout" then return nil end
-  fail((UNANSWERED[why] or ("Rex prompt ended: " .. visible(why)))
-    .. (detail and (": " .. visible(detail)) or ""))
+  fail((UNANSWERED[why] or ("Rex prompt ended: " .. visible(why))) .. (detail and (": " .. visible(detail)) or ""))
 end
 function Palette:input(spec) return self:ask("input", spec) end
 function Palette:pick(spec) return self:ask("pick", spec) end
@@ -134,7 +134,9 @@ Workflow.__index = Workflow
 local GIT_ENV = { GIT_DIR = false, GIT_WORK_TREE = false, GIT_COMMON_DIR = false, GIT_INDEX_FILE = false }
 local function git_argv(directory, ...)
   local argv = { "git", "-C", directory }
-  for _, arg in ipairs({...}) do table.insert(argv, arg) end
+  for _, arg in ipairs({ ... }) do
+    table.insert(argv, arg)
+  end
   return argv
 end
 function Workflow:git(directory, ...)
@@ -147,18 +149,14 @@ function Workflow:try_git(directory, ...)
   if not result.ok then return nil, "git failed: " .. trim(result.stderr or result.stdout or "") end
   return result.stdout
 end
-function Workflow:physical(path)
-  return line(execute(self.rex, { "/bin/pwd", "-P" }, { cwd = path, timeout = 10 }))
-end
+function Workflow:physical(path) return line(execute(self.rex, { "/bin/pwd", "-P" }, { cwd = path, timeout = 10 })) end
 function Workflow:is_directory(path) return checked(self.rex.exec({ "/bin/test", "-d", path })).ok end
 function Workflow:exists(path)
   return checked(self.rex.exec({ "/bin/test", "-e", path })).ok
     or checked(self.rex.exec({ "/bin/test", "-L", path })).ok
 end
 -- Starting a program is slow on macOS, so Open batches and overlaps them.
-local function git_command(directory, ...)
-  return { git_argv(directory, ...), { timeout = 120, env = GIT_ENV } }
-end
+local function git_command(directory, ...) return { git_argv(directory, ...), { timeout = 120, env = GIT_ENV } } end
 local function stdout(result) return result and result.ok and result.stdout or nil end
 -- Runs { argv, options } commands together (up to 64 at once), so a round
 -- takes as long as its slowest command; results keep their order.
@@ -173,8 +171,11 @@ function Workflow:exec_all(commands)
     end
     for i = first, last do
       local handle = handles[i]
-      if handle then results[i] = handle:wait()
-      else results[i] = self.rex.exec(commands[i][1], commands[i][2]) end
+      if handle then
+        results[i] = handle:wait()
+      else
+        results[i] = self.rex.exec(commands[i][1], commands[i][2])
+      end
     end
   end
   return results
@@ -183,12 +184,17 @@ end
 -- followed by NUL. CDPATH is cleared so `cd` prints nothing itself.
 local function shell_command(script, paths)
   local argv = { "/bin/sh", "-c", script, "sh" }
-  for _, path in ipairs(paths) do table.insert(argv, path) end
+  for _, path in ipairs(paths) do
+    table.insert(argv, path)
+  end
   return { argv, { timeout = 20, env = { CDPATH = false } } }
 end
 local function shell_values(output)
   local found, i = {}, 0
-  for value in (output or ""):gmatch("([^%z]*)%z") do i = i + 1; found[i] = value ~= "" and value or false end
+  for value in (output or ""):gmatch("([^%z]*)%z") do
+    i = i + 1
+    found[i] = value ~= "" and value or false
+  end
   return found
 end
 function Workflow:shell_all(script, paths)
@@ -234,7 +240,9 @@ end
 -- Fills in each record's physical path and whether its directory exists.
 function Workflow:locate(records)
   local paths = {}
-  for i, record in ipairs(records) do paths[i] = record.worktree end
+  for i, record in ipairs(records) do
+    paths[i] = record.worktree
+  end
   local physical = self:physical_all(paths)
   for i, record in ipairs(records) do
     record.present = physical[i] and true or false
@@ -263,8 +271,11 @@ function Workflow.new(args, r, ui)
       git_command(args.directory, "remote"),
     })
     top = stdout(first[1])
-    if top then self.prefetch = { list = stdout(first[2]), refs = stdout(first[3]), remotes = stdout(first[4]) }
-    else err = "git failed: " .. trim(first[1] and (first[1].stderr or "") or "could not run git") end
+    if top then
+      self.prefetch = { list = stdout(first[2]), refs = stdout(first[3]), remotes = stdout(first[4]) }
+    else
+      err = "git failed: " .. trim(first[1] and (first[1].stderr or "") or "could not run git")
+    end
   else
     top, err = self:try_git(args.directory, "rev-parse", "--show-toplevel")
   end
@@ -285,7 +296,9 @@ function Workflow:load(top)
   local records = parse_worktrees(raw or self:git(top, "worktree", "list", "--porcelain", "-z"))
   -- One shell resolves this checkout and every worktree's directory.
   local paths = { top }
-  for _, record in ipairs(records) do table.insert(paths, record.worktree) end
+  for _, record in ipairs(records) do
+    table.insert(paths, record.worktree)
+  end
   local physical = self:physical_all(paths)
   if not physical[1] then fail("Cannot read this checkout's directory: " .. visible(top)) end
   self.checkout = physical[1]
@@ -297,7 +310,9 @@ function Workflow:load(top)
   if not self.trees[1] or self.trees[1].bare then fail("A non-bare primary checkout is required") end
   self.primary = self.trees[1].path
   local registered = false
-  for _, tree in ipairs(self.trees) do if tree.path == self.checkout then registered = true end end
+  for _, tree in ipairs(self.trees) do
+    if tree.path == self.checkout then registered = true end
+  end
   if not registered then fail("Current directory is not a registered worktree") end
   return self
 end
@@ -308,7 +323,7 @@ function Workflow:attach(session)
     -- unattached RPC stream with 409 "stream is not attached to session"
     -- (verified live). Attach scopes this connection; it does not select or
     -- restore the UI session.
-    checked(self.rex.session.attach{ session_id = session })
+    checked(self.rex.session.attach({ session_id = session }))
     self.attached[session] = true
   else
     -- Palette actions have no rex.session.attach. attach_all reaches every
@@ -332,7 +347,7 @@ function Workflow:process(session, block)
 end
 function Workflow:windows(session)
   self:attach(session)
-  local view = checked(self.rex.session.view{ session_id = session })
+  local view = checked(self.rex.session.view({ session_id = session }))
   local windows = {}
   for _, window in ipairs(view.windows or {}) do
     local item = { id = window.window_id, blocks = {}, terminals = {} }
@@ -363,7 +378,10 @@ function Workflow:collect_terminals()
         local directory = terminal.directory
         if directory then
           table.insert(found, { session = session, window = window.id, block = terminal.block, directory = directory })
-          if not seen[directory] then seen[directory] = true; table.insert(directories, directory) end
+          if not seen[directory] then
+            seen[directory] = true
+            table.insert(directories, directory)
+          end
         end
       end
     end
@@ -373,7 +391,9 @@ end
 -- Keeps the terminals whose directory is in a checkout, with its root.
 local function resolve_terminals(found, directories, roots)
   local root_of, scan = {}, {}
-  for i, directory in ipairs(directories) do root_of[directory] = roots[i] end
+  for i, directory in ipairs(directories) do
+    root_of[directory] = roots[i]
+  end
   for _, terminal in ipairs(found) do
     terminal.root = root_of[terminal.directory]
     if terminal.root then table.insert(scan, terminal) end
@@ -386,7 +406,9 @@ function Workflow:terminals()
 end
 function Workflow:associate(paths, tabs)
   local matches = {}
-  for _, path in ipairs(paths) do matches[path] = {} end
+  for _, path in ipairs(paths) do
+    matches[path] = {}
+  end
   local terminals = self:terminals()
   for _, terminal in ipairs(terminals) do
     local found = matches[terminal.root]
@@ -396,14 +418,18 @@ function Workflow:associate(paths, tabs)
 end
 function Workflow:associations(tabs)
   local paths = {}
-  for _, tree in ipairs(self.trees) do table.insert(paths, tree.path) end
+  for _, tree in ipairs(self.trees) do
+    table.insert(paths, tree.path)
+  end
   return self:associate(paths, tabs)
 end
 function Workflow:projects()
   -- The configured list, in its own order; nothing is scanned or remembered.
   local configured, found, seen = {}, {}, {}
   for _, path in ipairs(self.args.projects or {}) do
-    if type(path) ~= "string" or path:sub(1, 1) ~= "/" then fail("Project paths must be absolute: " .. visible(path)) end
+    if type(path) ~= "string" or path:sub(1, 1) ~= "/" then
+      fail("Project paths must be absolute: " .. visible(path))
+    end
     table.insert(configured, path)
   end
   if #configured == 0 then fail("No projects configured; list them in the projects table in init.lua") end
@@ -412,8 +438,10 @@ function Workflow:projects()
     local resolved = physical[i] or path
     if not seen[resolved] then
       seen[resolved] = true
-      table.insert(found, { path = resolved, name = basename(path), configured = path,
-        present = physical[i] and true or false })
+      table.insert(
+        found,
+        { path = resolved, name = basename(path), configured = path, present = physical[i] and true or false }
+      )
     end
   end
   return found
@@ -433,12 +461,15 @@ function Workflow:pick_project(typing)
   for i, project in ipairs(present) do
     local raw = stdout(lists[i])
     for _, record in ipairs(raw and parse_worktrees(raw) or {}) do
-      table.insert(trees, record); owners[#trees] = project.path
+      table.insert(trees, record)
+      owners[#trees] = project.path
     end
   end
   self:locate(trees)
   local project_of = {}
-  for i, record in ipairs(trees) do project_of[record.path] = owners[i] end
+  for i, record in ipairs(trees) do
+    project_of[record.path] = owners[i]
+  end
   local terminals = self:terminals()
   for _, terminal in ipairs(terminals) do
     local project = project_of[terminal.root]
@@ -448,21 +479,36 @@ function Workflow:pick_project(typing)
   local groups, by_id = { {}, {}, {} }, {}
   for _, project in ipairs(projects) do
     local sessions, group, status = matches[project.path], 2, "session closed"
-    if not project.present then status = "missing"
-    elseif sessions[self.args.source_session] then group, status = 3, "current session"
-    elseif count(sessions) > 0 then group, status = 1, "session open" end
+    if not project.present then
+      status = "missing"
+    elseif sessions[self.args.source_session] then
+      group, status = 3, "current session"
+    elseif count(sessions) > 0 then
+      group, status = 1, "session open"
+    end
     by_id[project.path] = project
-    table.insert(groups[group], { id = project.path, title = visible(project.name),
-      subtitle = visible(project.configured), detail = status, icon = "folder" })
+    table.insert(groups[group], {
+      id = project.path,
+      title = visible(project.name),
+      subtitle = visible(project.configured),
+      detail = status,
+      icon = "folder",
+    })
   end
   local items = {}
   for _, group in ipairs(groups) do
-    for _, item in ipairs(group) do table.insert(items, item) end
+    for _, item in ipairs(group) do
+      table.insert(items, item)
+    end
   end
   -- Rex shows the title inside the filter field: keep every title short.
-  local id = self.ui:pick{ title = "Project", items = items, allow_other = typing or nil,
+  local id = self.ui:pick({
+    title = "Project",
+    items = items,
+    allow_other = typing or nil,
     placeholder = typing and "Filter, or type a checkout path" or "Not in a Git checkout; filter projects",
-    confirm = "Choose project" }
+    confirm = "Choose project",
+  })
   if type(id) == "table" then return id end
   return id ~= nil and checked(by_id[id], "Unknown project choice") or nil
 end
@@ -474,7 +520,9 @@ function Workflow:available(tree) return not tree.prunable and tree.present == t
 function Workflow:project_session()
   local sessions = {}
   for _, matches in pairs(self:associations()) do
-    for session in pairs(matches) do sessions[session] = true end
+    for session in pairs(matches) do
+      sessions[session] = true
+    end
   end
   local n, session = count(sessions)
   if n > 1 then
@@ -485,34 +533,47 @@ end
 function Workflow:create(tree)
   local session = self:project_session()
   local name = tree.branch ~= "" and tree.branch or "detached-" .. (tree.HEAD or ""):sub(1, 8)
-  local window = { window_label = name:sub(1, 128),
-    layout = self.rex.layout.block{ flavor = TERMINAL .. ".shell", options = { cwd = tree.path } } }
+  local window = {
+    window_label = name:sub(1, 128),
+    layout = self.rex.layout.block({ flavor = TERMINAL .. ".shell", options = { cwd = tree.path } }),
+  }
   if session then
     self:attach(session)
     local created = checked(self.rex.call("session.new_window", {
-      session_id = session, window_label = window.window_label, layout = window.layout, focus = false,
+      session_id = session,
+      window_label = window.window_label,
+      layout = window.layout,
+      focus = false,
     }))
     return session, checked(created.window_id, "Rex did not return the new tab")
   end
   local label = slug(self.rex, basename(self.primary))
   for _, existing in pairs(self:sessions()) do
-    if existing == label then label = label:sub(1, 119) .. "-" .. digest(self.rex, self.primary):sub(1, 8); break end
+    if existing == label then
+      label = label:sub(1, 119) .. "-" .. digest(self.rex, self.primary):sub(1, 8)
+      break
+    end
   end
   local created = checked(self.rex.call("session.create", {
-    label = label:sub(1, 128), initial_windows = { window },
+    label = label:sub(1, 128),
+    initial_windows = { window },
   }))
   return created.session_id, checked((created.initial_windows or {})[1], "Rex did not return the initial tab").window_id
 end
 function Workflow:open_path(path)
   self.trees = self:worktrees()
   local tree
-  for _, item in ipairs(self.trees) do if item.path == path then tree = item end end
+  for _, item in ipairs(self.trees) do
+    if item.path == path then tree = item end
+  end
   if not tree or not self:available(tree) then fail("Worktree unavailable; repair it with Git before reopening") end
   local matches = self:associations(true)[path]
   local n, window = count(matches)
   if n > 1 then fail("Several Rex tabs use this checkout; close duplicates before proceeding") end
   local session = window and matches[window]
-  if not session then session, window = self:create(tree) end
+  if not session then
+    session, window = self:create(tree)
+  end
   self:focus(session, window)
   return session
 end
@@ -557,8 +618,11 @@ function Workflow:remote_branch(branch)
     if refs[ref] then table.insert(matches, ref) end
   end
   if #matches > 1 then
-    fail("Branch matches several remotes: " .. table.concat(matches, ", ")
-      .. ". Create its tracking branch with Git, then use Open (Cmd+Shift+O)")
+    fail(
+      "Branch matches several remotes: "
+        .. table.concat(matches, ", ")
+        .. ". Create its tracking branch with Git, then use Open (Cmd+Shift+O)"
+    )
   end
   return matches[1]
 end
@@ -607,9 +671,12 @@ function Workflow:new_branch()
   local question = "New worktree"
   local typed
   while true do
-    local answer = self.ui:input{ title = question, value = typed,
+    local answer = self.ui:input({
+      title = question,
+      value = typed,
       placeholder = "Branch for " .. project .. ", like type/scope/description",
-      confirm = "Create in " .. project }
+      confirm = "Create in " .. project,
+    })
     if answer == nil or trim(answer) == "" then return nil end
     typed = answer
     local branch = trim(answer)
@@ -621,11 +688,14 @@ function Workflow:new_branch()
       for _, tree in ipairs(self.trees) do
         if tree.branch == branch then subtitle = "Focus its worktree tab, or reopen it" end
       end
-      local choice = self.ui:pick{ title = "Branch exists",
+      local choice = self.ui:pick({
+        title = "Branch exists",
         items = {
           { id = "open", title = "Open " .. visible(branch), subtitle = subtitle, icon = "branch" },
           { id = "rename", title = "Choose another name", subtitle = "Edit the branch name" },
-        }, confirm = "Choose" }
+        },
+        confirm = "Choose",
+      })
       if choice == nil then return nil end
       if choice == "open" then return self:add_branch(branch) end
       question = "New worktree"
@@ -639,9 +709,13 @@ end
 
 -- Open's status list -------------------------------------------------------
 local OPERATIONS = {
-  { "rebase-merge/head-name", "rebase" }, { "rebase-apply/rebasing", "rebase" },
-  { "rebase-apply/applying", "am" }, { "MERGE_HEAD", "merge" },
-  { "CHERRY_PICK_HEAD", "cherry-pick" }, { "REVERT_HEAD", "revert" }, { "BISECT_LOG", "bisect" },
+  { "rebase-merge/head-name", "rebase" },
+  { "rebase-apply/rebasing", "rebase" },
+  { "rebase-apply/applying", "am" },
+  { "MERGE_HEAD", "merge" },
+  { "CHERRY_PICK_HEAD", "cherry-pick" },
+  { "REVERT_HEAD", "revert" },
+  { "BISECT_LOG", "bisect" },
 }
 local URGENCY = { blocked = 5, error = 4, done = 3, working = 2, idle = 1 }
 local function agent_name(app)
@@ -690,8 +764,8 @@ function Workflow:agent(terminals)
   local best, newest
   for _, terminal in ipairs(terminals) do
     self:attach(terminal.session)
-    local status = self.rex.block.call(TERMINAL, "program_status",
-      { session_id = terminal.session, block_id = terminal.block })
+    local status =
+      self.rex.block.call(TERMINAL, "program_status", { session_id = terminal.session, block_id = terminal.block })
     local records = status and status.records or {}
     for _, record in ipairs(records) do
       local urgency = URGENCY[record.state] or 1
@@ -714,21 +788,29 @@ end
 local function read_status(s, raw)
   local renamed, tracked = false, false
   for token in (raw .. "\0"):gmatch("([^%z]*)%z") do
-    if renamed then renamed = false -- a rename's original path
+    if renamed then
+      renamed = false -- a rename's original path
     elseif token:sub(1, 2) == "# " then
       local key, value = token:match("^# (%S+) ?(.*)$")
-      if key == "branch.upstream" then s.upstream = value
+      if key == "branch.upstream" then
+        s.upstream = value
       elseif key == "branch.ab" then
         local ahead, behind = value:match("^%+(%d+) %-(%d+)$")
         s.ahead, s.behind, tracked = tonumber(ahead), tonumber(behind), true
       end
     elseif token ~= "" then
       local kind, xy, path = token:sub(1, 1), nil, nil
-      if kind == "1" then xy, path = token:match("^1 (%S%S) %S+ %S+ %S+ %S+ %S+ %S+ (.+)$")
-      elseif kind == "2" then xy, path = token:match("^2 (%S%S) %S+ %S+ %S+ %S+ %S+ %S+ %S+ (.+)$"); renamed = true
-      elseif kind == "u" then xy, path = token:match("^u (%S%S) %S+ %S+ %S+ %S+ %S+ %S+ %S+ %S+ (.+)$")
+      if kind == "1" then
+        xy, path = token:match("^1 (%S%S) %S+ %S+ %S+ %S+ %S+ %S+ (.+)$")
+      elseif kind == "2" then
+        xy, path = token:match("^2 (%S%S) %S+ %S+ %S+ %S+ %S+ %S+ %S+ (.+)$")
+        renamed = true
+      elseif kind == "u" then
+        xy, path = token:match("^u (%S%S) %S+ %S+ %S+ %S+ %S+ %S+ %S+ %S+ (.+)$")
         s.unmerged = s.unmerged + 1
-      elseif kind == "?" then xy, path = "??", token:sub(3) end
+      elseif kind == "?" then
+        xy, path = "??", token:sub(3)
+      end
       if path then
         s.changed = s.changed + 1
         if not xy:find("D", 1, true) and #s.paths < 200 then table.insert(s.paths, path) end
@@ -742,13 +824,19 @@ local STAT = { { "-f", "%m" }, { "-c", "%Y" } } -- macOS, then GNU
 local function newest_time(result)
   local output, latest, numeric = result and result.stdout or "", nil, true
   for value in output:gmatch("[^\n]+") do
-    if value:match("^%d+$") then latest = math.max(latest or 0, tonumber(value)) else numeric = false end
+    if value:match("^%d+$") then
+      latest = math.max(latest or 0, tonumber(value))
+    else
+      numeric = false
+    end
   end
   return numeric and latest or nil
 end
 local function stat_command(set, flavor)
   local argv = { "/usr/bin/stat", flavor[1], flavor[2], "--" }
-  for _, path in ipairs(set.paths) do table.insert(argv, path) end
+  for _, path in ipairs(set.paths) do
+    table.insert(argv, path)
+  end
   return { argv, { cwd = set.cwd, timeout = 10 } }
 end
 -- Local Git and agent facts for every worktree, in two parallel rounds: every
@@ -759,14 +847,22 @@ function Workflow:inspect_all(base, refs, remotes)
   local found, directories = self:collect_terminals()
   local statuses, commands, slots = {}, {}, {}
   local function queue(owner, key, command)
-    table.insert(commands, command); table.insert(slots, { owner = owner, key = key })
+    table.insert(commands, command)
+    table.insert(slots, { owner = owner, key = key })
   end
   local shared = { out = {} }
   if #directories > 0 then queue(shared, "roots", shell_command(ROOTS, directories)) end
   if not remotes then queue(shared, "remotes", git_command(self.primary, "remote")) end
   for _, tree in ipairs(self.trees) do
-    local s = { tree = tree, activity = 0, changed = 0, unmerged = 0, paths = {}, out = {},
-      label = tree.branch ~= "" and tree.branch or "detached-" .. (tree.HEAD or ""):sub(1, 8) }
+    local s = {
+      tree = tree,
+      activity = 0,
+      changed = 0,
+      unmerged = 0,
+      paths = {},
+      out = {},
+      label = tree.branch ~= "" and tree.branch or "detached-" .. (tree.HEAD or ""):sub(1, 8),
+    }
     table.insert(statuses, s)
     if self:available(tree) then
       s.present = true
@@ -780,7 +876,9 @@ function Workflow:inspect_all(base, refs, remotes)
     end
   end
   local results = self:exec_all(commands)
-  for i, slot in ipairs(slots) do slot.owner.out[slot.key] = results[i] end
+  for i, slot in ipairs(slots) do
+    slot.owner.out[slot.key] = results[i]
+  end
   remotes = remotes or stdout(shared.out.remotes) or ""
 
   local terminals, open = {}, {}
@@ -803,9 +901,12 @@ function Workflow:inspect_all(base, refs, remotes)
       if tree.branch == "" and s.operation then
         -- A rebase or bisect detaches HEAD; name the branch it returns to.
         local head = first_line(s.gitdir .. "/rebase-merge/head-name")
-          or first_line(s.gitdir .. "/rebase-apply/head-name") or first_line(s.gitdir .. "/BISECT_START")
+          or first_line(s.gitdir .. "/rebase-apply/head-name")
+          or first_line(s.gitdir .. "/BISECT_START")
         local branch = head and (head:gsub("^refs/heads/", ""))
-        if branch and refs[branch] then s.label, s.branch = branch, branch end
+        if branch and refs[branch] then
+          s.label, s.branch = branch, branch
+        end
       end
       local ref = refs[s.branch or tree.branch]
       s.committed = ref and ref.date or tonumber((stdout(s.out.log) or ""):match("^(%d+)"))
@@ -818,9 +919,13 @@ function Workflow:inspect_all(base, refs, remotes)
       local mainline = tree.branch == BASE or tree.path == self.primary
       local busy = s.agent and (s.agent.state == "working" or s.agent.state == "blocked")
       if not mainline and base and s.changed == 0 and not s.operation and not busy and s.base_ahead then
-        if s.gone then s.landed = true
-        elseif s.base_ahead > 0 then table.insert(cherries, s)
-        else s.landed = s.upstream ~= nil and (s.ahead or 0) == 0 end
+        if s.gone then
+          s.landed = true
+        elseif s.base_ahead > 0 then
+          table.insert(cherries, s)
+        else
+          s.landed = s.upstream ~= nil and (s.ahead or 0) == 0
+        end
       end
       if #s.paths > 0 then table.insert(sets, { paths = s.paths, cwd = tree.path, owner = s }) end
       if readable(s.gitdir .. "/FETCH_HEAD") then table.insert(fetches, s.gitdir .. "/FETCH_HEAD") end
@@ -831,17 +936,27 @@ function Workflow:inspect_all(base, refs, remotes)
 
   commands = {}
   local flavor = self.stat_flavor or STAT[1]
-  for _, set in ipairs(sets) do table.insert(commands, stat_command(set, flavor)) end
-  for _, s in ipairs(cherries) do table.insert(commands, git_command(s.tree.path, "cherry", base, "HEAD")) end
+  for _, set in ipairs(sets) do
+    table.insert(commands, stat_command(set, flavor))
+  end
+  for _, s in ipairs(cherries) do
+    table.insert(commands, git_command(s.tree.path, "cherry", base, "HEAD"))
+  end
   results = self:exec_all(commands)
   local retry = {}
   for i, set in ipairs(sets) do
     set.newest = newest_time(results[i])
-    if set.newest then self.stat_flavor = flavor elseif not self.stat_flavor then table.insert(retry, set) end
+    if set.newest then
+      self.stat_flavor = flavor
+    elseif not self.stat_flavor then
+      table.insert(retry, set)
+    end
   end
   if #retry > 0 then
     commands = {}
-    for _, set in ipairs(retry) do table.insert(commands, stat_command(set, STAT[2])) end
+    for _, set in ipairs(retry) do
+      table.insert(commands, stat_command(set, STAT[2]))
+    end
     local again = self:exec_all(commands)
     for i, set in ipairs(retry) do
       set.newest = newest_time(again[i])
@@ -851,7 +966,9 @@ function Workflow:inspect_all(base, refs, remotes)
   for i, s in ipairs(cherries) do
     s.landed = not (stdout(results[#sets + i]) or "+"):find("+", 1, true)
   end
-  for _, set in ipairs(sets) do if set.owner then set.owner.edited = set.newest end end
+  for _, set in ipairs(sets) do
+    if set.owner then set.owner.edited = set.newest end
+  end
   for _, s in ipairs(statuses) do
     s.activity = math.max(s.moved or 0, s.committed or 0, s.reported or 0, s.edited or 0)
   end
@@ -865,14 +982,18 @@ function M.signals(s)
   if s.operation then add("finish " .. s.operation) end
   if agent and agent.state == "blocked" then add(agent.name .. " waiting") end
   if agent and agent.state == "error" then add(agent.name .. " failed") end
-  if s.upstream and not s.gone and (s.ahead or 0) > 0 then add("push " .. s.ahead)
+  if s.upstream and not s.gone and (s.ahead or 0) > 0 then
+    add("push " .. s.ahead)
   elseif s.tree.branch ~= BASE and not s.upstream and not s.landed and (s.base_ahead or 0) > 0 then
     add("push " .. s.base_ahead) -- never published
   end
   if s.changed > 0 then add(s.changed .. " changed") end
   if agent and agent.state == "done" then add(agent.name .. " done") end
-  if s.landed then add("ready to close")
-  elseif (s.base_behind or 0) > 0 then add("rebase " .. s.base_behind) end
+  if s.landed then
+    add("ready to close")
+  elseif (s.base_behind or 0) > 0 then
+    add("rebase " .. s.base_behind)
+  end
   if agent and agent.state == "working" then add(agent.name .. " working") end
   if s.tree.locked then add("locked") end
   return out
@@ -906,13 +1027,19 @@ function Workflow:status_rows(now)
     targets[id] = { path = s.tree.path }
     local detail = M.signals(s)[1]
     if not detail and s.tree.path == self.primary then detail = fetched(remotes, fetch_time, now) end
-    table.insert(items, { id = id, title = visible(s.label), icon = s.open and "terminal" or "folder",
+    table.insert(items, {
+      id = id,
+      title = visible(s.label),
+      icon = s.open and "terminal" or "folder",
       subtitle = s.present and ((s.open and "tab open · " or "no tab · ") .. ago(now, s.activity))
         or visible(s.tree.path),
-      detail = detail })
+      detail = detail,
+    })
   end
   local branches = {}
-  for _, ref in ipairs(list) do if not checked_out[ref.name] then table.insert(branches, ref) end end
+  for _, ref in ipairs(list) do
+    if not checked_out[ref.name] then table.insert(branches, ref) end
+  end
   table.sort(branches, function(a, b)
     if (a.date or 0) ~= (b.date or 0) then return (a.date or 0) > (b.date or 0) end
     return a.name < b.name
@@ -921,8 +1048,13 @@ function Workflow:status_rows(now)
     if #items >= 2000 then break end
     local id = "branch:" .. ref.name
     targets[id] = { branch = ref.name }
-    table.insert(items, { id = id, title = visible(ref.name), icon = "branch",
-      subtitle = "branch only · " .. ago(now, ref.date), detail = "create worktree" })
+    table.insert(items, {
+      id = id,
+      title = visible(ref.name),
+      icon = "branch",
+      subtitle = "branch only · " .. ago(now, ref.date),
+      detail = "create worktree",
+    })
   end
   -- Rex shows the title inside the filter field: keep it short.
   return items, targets, "Worktrees"
@@ -931,8 +1063,8 @@ end
 -- or creates the worktree for a branch. Cancel does nothing.
 function Workflow:open()
   local items, targets, title = self:status_rows(os.time())
-  local choice = self.ui:pick{ title = title, items = items,
-    placeholder = "Filter worktrees and branches", confirm = "Open" }
+  local choice =
+    self.ui:pick({ title = title, items = items, placeholder = "Filter worktrees and branches", confirm = "Open" })
   if choice == nil then return nil end
   local target = checked(targets[choice], "Unknown worktree choice")
   if target.path then return self:open_path(target.path) end
@@ -941,8 +1073,12 @@ end
 function Workflow:clean_target()
   self.trees = self:worktrees()
   local target
-  for _, tree in ipairs(self.trees) do if tree.path == self.checkout then target = tree end end
-  if not target or self.checkout == self.primary then fail("Never delete the primary checkout or an unregistered directory") end
+  for _, tree in ipairs(self.trees) do
+    if tree.path == self.checkout then target = tree end
+  end
+  if not target or self.checkout == self.primary then
+    fail("Never delete the primary checkout or an unregistered directory")
+  end
   if target.locked or target.prunable then fail("Worktree is locked or unavailable; no tabs were closed") end
   if self:git(self.checkout, "status", "--porcelain=v1", "--untracked-files=all", "--ignore-submodules=none") ~= "" then
     fail("Worktree has modified, staged, or untracked files; nothing will be force-removed")
@@ -999,7 +1135,7 @@ function Workflow:validate_source()
   -- Re-read only the source tab strictly; unrelated tabs cannot block deletion.
   local directories, programs = {}, {}
   self:attach(session)
-  local view = checked(self.rex.session.view{ session_id = session })
+  local view = checked(self.rex.session.view({ session_id = session }))
   for _, window in ipairs(view.windows or {}) do
     if window.window_id == source.id then
       for _, layer in ipairs(window.layers or {}) do
@@ -1051,19 +1187,28 @@ function Workflow:delete()
   local detail = #programs > 0 and ("stops " .. table.concat(programs, ", ")) or "closes its tab"
   local ignored = self:ignored()
   if ignored then detail = detail .. "; " .. ignored end
-  local choice = self.ui:pick{ title = "Delete", confirm = "Choose",
+  local choice = self.ui:pick({
+    title = "Delete",
+    confirm = "Choose",
     placeholder = detached and "No branch here; another ref keeps its commit" or ("Branch " .. branch .. " is kept"),
     items = {
       { id = "cancel", title = "Cancel", subtitle = "Keep the worktree and its tab" },
-      { id = "delete", title = "Delete " .. branch, icon = "folder",
+      {
+        id = "delete",
+        title = "Delete " .. branch,
+        icon = "folder",
         subtitle = visible(basename(self.primary)) .. " · " .. visible(home_path(self.checkout)),
-        detail = detail },
-    } }
+        detail = detail,
+      },
+    },
+  })
   if choice ~= "delete" then return nil end
   self:clean_target()
   local process = self:process(self.args.source_session, self.args.source_block)
   local directory = (process.foreground or {}).cwd or (process.child or {}).cwd
-  if not directory or not inside(self:physical(directory), self.checkout) then fail("Source terminal changed directory; deletion cancelled") end
+  if not directory or not inside(self:physical(directory), self.checkout) then
+    fail("Source terminal changed directory; deletion cancelled")
+  end
   local current, total = self:validate_source()
   if current ~= window then fail("Source tab changed; deletion cancelled") end
   -- Preserve a discoverable project session when removing its last worktree tab.
@@ -1089,8 +1234,13 @@ function Workflow:delete()
     fail("Git is still removing " .. visible(self.checkout) .. " in the background; check `git worktree list` shortly")
   end
   if not result.ok then
-    fail("Git kept " .. visible(self.checkout) .. ": " .. trim(result.stderr or result.stdout or "")
-      .. "\nIts tab is closed; reopen it with Open (Cmd+Shift+O)")
+    fail(
+      "Git kept "
+        .. visible(self.checkout)
+        .. ": "
+        .. trim(result.stderr or result.stdout or "")
+        .. "\nIts tab is closed; reopen it with Open (Cmd+Shift+O)"
+    )
   end
   if fallback then self:focus(fallback[1], fallback[2]) end
   return self.args.source_session
@@ -1110,7 +1260,9 @@ function M.action(mode, args, r)
     end
   end
   local request = { mode = mode }
-  for key, value in pairs(args) do request[key] = value end
+  for key, value in pairs(args) do
+    request[key] = value
+  end
   local workflow = Workflow.new(request, r, Palette.new(r))
   if not workflow then return nil end
   workflow[PALETTE[mode]](workflow)

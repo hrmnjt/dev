@@ -22,7 +22,9 @@ local function run(argv, options)
     parts[#parts + 1] = value == false and ("unset " .. key .. ";") or ("export " .. key .. "=" .. quote(value) .. ";")
   end
   if options.cwd then parts[#parts + 1] = "cd " .. quote(options.cwd) .. " || exit 125;" end
-  for i, argument in ipairs(argv) do command[i] = quote(argument) end
+  for i, argument in ipairs(argv) do
+    command[i] = quote(argument)
+  end
   parts[#parts + 1] = table.concat(command, " ") .. " >" .. quote(out) .. " 2>" .. quote(err)
   local status = os_execute(table.concat(parts, " "))
   return { ok = status == 0 or status == true, stdout = slurp(out), stderr = slurp(err) }
@@ -37,10 +39,12 @@ rex = {
   args = args,
   json = { encode = unavailable, decode = unavailable },
   layout = { block = function(layout) return { block = layout } end },
-  exec = setmetatable({ start = function(argv, options)
-    local result = run(argv, options)
-    return { wait = function() return result end }
-  end }, { __call = function(_, argv, options) return run(argv, options) end }),
+  exec = setmetatable({
+    start = function(argv, options)
+      local result = run(argv, options)
+      return { wait = function() return result end }
+    end,
+  }, { __call = function(_, argv, options) return run(argv, options) end }),
 }
 local result = dofile(assert(args.test, "pass test=path/to/worktrees.lua"))
 print("lifecycle_tests=" .. tostring(result.lifecycle_tests))

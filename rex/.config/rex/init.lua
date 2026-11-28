@@ -44,21 +44,21 @@ end
 local function terminal_directory(ctx)
   if not ctx.block_id then error("Run this action from a terminal in the local Rex app", 0) end
   local status = checked(rex.call("server.status"))
-  local view = checked(rex.session.view{ session_id = ctx.session_id })
+  local view = checked(rex.session.view({ session_id = ctx.session_id }))
   local local_terminal = false
   for _, window in ipairs(view.windows or {}) do
     for _, layer in ipairs(window.layers or {}) do
       for _, block in ipairs(layer.blocks or {}) do
         if block.block_id == ctx.block_id then
-          local_terminal = block.host_id == status.host_id
-            and block.creator_name == "com.superlogical.terminal"
+          local_terminal = block.host_id == status.host_id and block.creator_name == "com.superlogical.terminal"
         end
       end
     end
   end
   if not local_terminal then error("Worktree actions require a local terminal block", 0) end
   local process = checked(rex.block.call("com.superlogical.terminal", "process", {
-    session_id = ctx.session_id, block_id = ctx.block_id,
+    session_id = ctx.session_id,
+    block_id = ctx.block_id,
   }))
   local directory = (process.foreground or {}).cwd or (process.child or {}).cwd
   if not directory or directory:sub(1, 1) ~= "/" then
@@ -80,7 +80,9 @@ local function palette_action(mode, ctx)
   file:close()
   local worktrees = dofile(module)
   worktrees.action(mode, {
-    directory = directory, source_session = ctx.session_id, source_block = ctx.block_id,
+    directory = directory,
+    source_session = ctx.session_id,
+    source_block = ctx.block_id,
     -- Delete only ever acts on the focused terminal's own checkout.
     projects = mode ~= "delete" and expanded_projects(assert(os.getenv("HOME"), "HOME is not set")) or nil,
   }, rex)
@@ -124,8 +126,10 @@ local function selected_theme()
 end
 -- Queued client actions run in the app that ran this action once it returns,
 -- so this needs no Remote Control.
-rex.action{
-  name = "appearance_apply", title = "Apply Appearance Preferences", category = "Appearance",
+rex.action({
+  name = "appearance_apply",
+  title = "Apply Appearance Preferences",
+  category = "Appearance",
   run = function()
     local name = selected_theme()
     local theme = here and (here .. "/themes/" .. name)
@@ -135,9 +139,11 @@ rex.action{
     -- Dark appearance with the selected theme; importing a theme also selects it.
     rex.client.queue("client.appearance.switch_mode", { mode = "dark" })
     rex.client.queue("client.theme.import", { path = theme })
-    for _, setting in ipairs(appearance) do rex.client.queue(setting[1], setting[2]) end
+    for _, setting in ipairs(appearance) do
+      rex.client.queue(setting[1], setting[2])
+    end
   end,
-}
+})
 
 -- Cmd shortcuts never reach terminal programs, so every Ctrl key stays theirs.
 for _, item in ipairs({
@@ -147,9 +153,11 @@ for _, item in ipairs({
   { "project", "cmd+shift+k", "Open a Project or Path", "project_switch" },
 }) do
   local mode = item[1]
-  rex.action{
-    name = item[4], title = item[3], category = "Worktrees",
+  rex.action({
+    name = item[4],
+    title = item[3],
+    category = "Worktrees",
     run = function(ctx) palette_action(mode, ctx) end,
-  }
+  })
   rex.bind(item[2], item[4])
 end

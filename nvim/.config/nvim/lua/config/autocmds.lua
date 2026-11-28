@@ -6,8 +6,6 @@ vim.opt.spell = false
 
 vim.api.nvim_create_autocmd("FileType", {
   pattern = "*",
-  callback = function()
-    vim.opt_local.spell = false
-  end,
+  callback = function() vim.opt_local.spell = false end,
   desc = "Disable spell checking",
 })
