@@ -14,12 +14,7 @@ import {
 import { VmOutputs } from "./lib/vm-output.ts";
 import { getBlockedCommandMessage } from "./uv.ts";
 
-const allowed = new Set([
-  "read",
-  "write",
-  "edit",
-  "bash",
-  "codemode", "tool_search"]);
+const allowed = new Set(["read", "write", "edit", "bash", "codemode", "tool_search"]);
 const guestPath = (input: string) => input.replace(/^@?~(?=\/|$)/, "/home/agent");
 async function readGuestFile(vm: any, file: string, signal?: AbortSignal): Promise<Buffer> {
   const maximum = 64 * 1024 * 1024;
