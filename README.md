@@ -20,11 +20,6 @@ Borrowed from [XKCD 149](https://xkcd.com/149/), BTW.
 
 ### Complete the macOS first-run tasks
 
-The Gondolin migration is currently a **candidate**, not host-accepted. Use the
-[branch trial and acceptance guide](gondolin/README.md) before merging/deploying;
-Stow links in the primary checkout are live source. The steps below describe
-the target setup, not host operations already performed.
-
 ```bash
 # 1. Sign in to iCloud.
 
@@ -56,23 +51,19 @@ mkdir -p _models
 brew bundle install
 
 # 8. Deploy the dotfiles
-# For migration, inspect retired links and existing agent files first; see pi/README.md
 just stowall
 
 # 9. Install and configure Pi
 # 9.1. Install Pi: https://pi.dev/docs/latest/quickstart#install
 # Pi's installer owns the pi command; Stow deploys the Gondolin extension.
-# 9.2. Reconcile Pi package metadata and remove retired backend dependencies
-npm install --prefix ~/.pi/agent
-# 9.3. Initialize Pi's intentional settings
+# 9.2. Initialize Pi's intentional settings
 if [[ ! -f ~/.pi/agent/settings.json ]]; then
   cp ~/.pi/agent/settings.template.json ~/.pi/agent/settings.json
 fi
-# 9.4. Shared Gondolin runtime for Pi tools and Claude Code
+# 9.3. Shared Gondolin runtime for Pi tools and Claude Code
 npm ci --prefix ~/.config/gondolin
 # Start a Docker or Podman engine first; Apple's container cannot build this image.
 agent-vm build podman  # or: agent-vm build docker
-# See gondolin/README.md for acceptance and pi/README.md for safe migration.
 # Restart the login shell, then continue with step 10
 exec zsh -l
 
@@ -179,7 +170,7 @@ Run focused script regressions separately; doctor does not run them:
 ```
 
 These use disposable fixtures rather than changing your real home or sessions.
-See [VM/Pi tests and host acceptance](gondolin/README.md#checks-and-remaining-acceptance)
+See [VM/Pi tests and host checks](gondolin/README.md#checks)
 for SDK/dependency setup and the opt-in live VM test, and
 [Rex checks](rex/README.md#checks) for its server requirement and interactive checks.
 

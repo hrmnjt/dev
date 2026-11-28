@@ -43,5 +43,5 @@ The launcher supplies a scoped GitHub token placeholder from the Mac Keychain
 and rewrites GitHub SSH remotes to HTTPS. Do not run `gh auth login` inside a
 work VM or print tokens. See [VM credentials and rulesets](../gondolin/README.md#host-credentials).
 
-Host `gh` continues to use its stored login. Remove any old `GH_TOKEN` shell
-export that existed only for the retired VM setup; the launcher does not forward it.
+Host `gh` continues to use its stored login; the launcher does not forward a
+host `GH_TOKEN`.

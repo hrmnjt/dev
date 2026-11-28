@@ -1,8 +1,6 @@
 # Agent VMs
 
-One shared Gondolin policy for Pi and Claude Code. **This is a candidate
-migration; successful image construction alone is not host acceptance.** Nothing
-installs, logs in, rebuilds, deploys, or changes GitHub settings automatically.
+One shared Gondolin policy for Pi and Claude Code. Nothing installs, logs in, rebuilds, deploys, or changes GitHub settings automatically.
 
 ## Layout
 
@@ -108,7 +106,7 @@ placeholders and substitutes them on outbound HTTP headers/Basic auth only for
 the exact hosts above; redirected real credentials are also host-checked. No SSH
 agent, arbitrary host environment, provider keys, proxies, or Rex RPC socket are
 forwarded. Pi's existing provider authentication remains in Pi's host-managed
-auth storage; this migration does not move or reset it.
+auth storage; the launcher does not move or reset it.
 
 Grant the GitHub token **Contents: write** and **Pull requests: write**, scoped to
 chosen repositories. Configure an active ruleset on `main`: require PRs and
@@ -161,8 +159,7 @@ State is under `~/.local/state/agent-vm/<primary-hash>/<agent>/`:
 
 - `home/` is the only mutable guest-home mount, shared by that project's worktrees.
 - Pi keeps sessions in its native host-side store, which isn't mounted in the
-  VM. A `pi/sessions/` folder here is from the retired `agent-vm pi` launcher;
-  see [Pi sessions](../pi/README.md#sessions).
+  VM; see [Pi sessions](../pi/README.md#sessions).
 - Claude uses `home/claude-state/` for history/memory; tracked settings are served
   read-only through `/etc/agent-config`, including managed settings and personal
   instructions/themes. This separates mutable runtime state from `.claude` config.
@@ -236,14 +233,12 @@ Images are kept at
 `~/.local/share/agent-vm/images/<fingerprint>/`. A missing/stale marker or a
 mismatched guest marker stops launch and names `agent-vm build`. No default image
 is downloaded as a fallback. Bump pins, update the lockfile if Gondolin changes,
-rebuild and repeat host acceptance. Old images are not deleted automatically.
+rebuild and repeat the host checks. Old images are not deleted automatically.
 
-After branch acceptance, merge deliberately, quit running agents, and deploy
-**from the primary checkout**, following [Pi migration](../pi/README.md#deploy).
-Stow links are live source, not copies; do not merge/deploy a candidate whose
-VM tests have not passed.
+To deploy, quit running agents and follow [Pi deployment](../pi/README.md#deploy)
+**from the primary checkout**. Stow links are live source, not copies.
 
-## Checks and remaining acceptance
+## Checks
 
 Branch-local fixture tests after installing the shared dependencies:
 
@@ -284,14 +279,11 @@ not dump environments or SDK requests. Diagnose mount/FUSE failures before
 assuming an image rebuild will fix them; launch still stops without host fallback.
 
 The live fixture uses synthetic tokens and disposable repos only, with no
-upstream pushes. A successful build is not host acceptance: verify
-bindfs/non-root/mount probes; boot/RSS/parallel-session budget; both
-day-in-the-life trials; Claude
-real sign-in placeholders, Ctrl+V, terminal status/bell, preview/Playwright,
-commit/push/PR and restart/history/memory; Pi overflow through real VM reads,
-codemode, review/answer/tldraw and reload/shutdown; and ruleset enforcement.
-The migration's acceptance tracker in `TODO.md` is retired; these reusable
-checks stay. Mac agent retirement is a separate decision.
+upstream pushes. After a launcher or image change, check by hand what fixtures
+cannot: bindfs/non-root/mount probes; Claude sign-in placeholders, Ctrl+V,
+terminal status/bell, preview/Playwright, commit/push/PR and
+restart/history/memory; Pi overflow through real VM reads, codemode,
+review/answer/tldraw and reload/shutdown; and ruleset enforcement.
 
 References: [Pi containerization/example](https://github.com/earendil-works/pi/tree/main/packages/coding-agent/examples/extensions/gondolin),
 [Gondolin custom images/networking](https://earendil-works.github.io/gondolin/),

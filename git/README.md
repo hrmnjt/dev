@@ -39,7 +39,6 @@ Keychain-backed token placeholder; no host SSH agent is forwarded. Host SSH/gh
 configuration stays unchanged. Hooks and the guest global config are read-only;
 repo `.git/config` is writable, including the accepted `core.hooksPath` risk when
 host Git later runs. See [shared policy and GitHub rulesets](../gondolin/README.md).
-This candidate requires VM acceptance before deployment.
 
 ## Pull behavior
 
