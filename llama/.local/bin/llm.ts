@@ -1,5 +1,5 @@
 // Controls the host llama.cpp router service: a LaunchAgent that runs
-// llama-router. Model downloads, loading and unloading belong to Pi's /llama
+// llama-router.ts. Model downloads, loading and unloading belong to Pi's /llama
 // command. Usage: llm <command>; `llm help` lists them.
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";

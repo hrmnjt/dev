@@ -16,7 +16,7 @@ llama/
 ├── .config/llama/
 │   └── com.hrmnjt.llama-server.plist # on-demand router LaunchAgent
 └── .local/bin/
-    ├── llama-router                  # router command and HF token discovery
+    ├── llama-router.ts               # router command and HF token discovery
     └── llm.ts                        # host-side router service controller
 
 _models/                              # complete router-managed llama.cpp cache
