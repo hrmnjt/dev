@@ -43,7 +43,7 @@ an imported theme. Any choice can still be changed in Settings; reset a
 pane-specific zoom there by hand.
 
 After `just theme nord` or `just theme gruvbox`, run the action again to switch
-Rex. It reads the same selection as Zsh and Neovim; see [Nord](../NORD.md).
+Rex. It reads the same selection as Zsh and Neovim; see [Themes](../THEMES.md).
 
 ## Pi notifications
 
@@ -262,4 +262,4 @@ preferences or re-import themes.
 
 [Configuration guide](https://www.superlogical.com/rex/docs/customize/config) ·
 [Lua API](https://www.superlogical.com/rex/docs/reference/lua) ·
-[Shared palette](../GRUVBOX.md) · [Nord](../NORD.md)
+[Themes](../THEMES.md)

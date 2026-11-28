@@ -1,6 +1,6 @@
 # Nord, in Rex's supported Ghostty theme format: Ghostty's built-in Nord with
 # the cursor and selection colors from ghostty/.config/ghostty/nord.conf.
-# See NORD.md.
+# See THEMES.md.
 background = #2e3440
 foreground = #d8dee9
 cursor-color = #88c0d0

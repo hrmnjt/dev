@@ -1,5 +1,5 @@
 -- Gruvbox is the default; `just theme nord` switches. Read the selection at
--- start so every new Neovim matches it; see NORD.md.
+-- start so every new Neovim matches it; see THEMES.md.
 local selected_theme = require("config.theme").selected
 
 return {

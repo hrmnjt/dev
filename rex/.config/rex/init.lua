@@ -114,7 +114,7 @@ local appearance = {
   { "client.setting.notifications.activity.system_notifications", { value = true } },
   { "client.setting.notifications.activity.sounds", { value = false } },
 }
--- The theme file for `just theme`'s one-line selection (NORD.md): Nord when it
+-- The theme file for `just theme`'s one-line selection (THEMES.md): Nord when it
 -- says nord, otherwise Gruvbox.
 local function selected_theme()
   local state = os.getenv("XDG_STATE_HOME")

@@ -1,6 +1,6 @@
 # Nord overrides for config.yml. With `just theme nord`, Zsh sets
 # LG_CONFIG_FILE to config.yml,nord.yml; later files override earlier ones.
-# See NORD.md.
+# See THEMES.md.
 gui:
   theme:
     activeBorderColor:

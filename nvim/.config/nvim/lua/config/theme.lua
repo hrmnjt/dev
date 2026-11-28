@@ -1,4 +1,4 @@
--- `just theme` records gruvbox (the default) or nord in one line; see NORD.md.
+-- `just theme` records gruvbox (the default) or nord in one line; see THEMES.md.
 -- plugins/theme.lua picks the colorscheme with it, and lazy.lua uses the same
 -- one while installing plugins.
 local M = {}

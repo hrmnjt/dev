@@ -14,7 +14,7 @@ export const quote = value => "'" + String(value).replaceAll("'", "'\\''") + "'"
 export const readJson = file => JSON.parse(fs.readFileSync(file, "utf8"));
 export const pins = readJson(path.join(CONFIG_DIR, "pins.json"));
 // `just theme` records one line, gruvbox or nord, in the Mac's state directory
-// (NORD.md). As in Zsh and Neovim, anything else or no file means Gruvbox.
+// (THEMES.md). As in Zsh and Neovim, anything else or no file means Gruvbox.
 export const themeFile = (env = process.env, home = os.homedir()) =>
   path.join(env.XDG_STATE_HOME || path.join(home, ".local/state"), "hrmnjt-dev/theme");
 export function selectedTheme(file = themeFile()) {
