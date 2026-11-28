@@ -1,0 +1,19 @@
+{
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": {
+    "includes": [
+      "**/*.ts",
+      "**/*.mjs",
+      "**/*.json",
+      "!**/package-lock.json",
+      // Zed rewrites its settings file in its own style.
+      "!zed",
+      // Part of the VM image fingerprint: a formatting change here forces
+      // `agent-vm build`.
+      "!gondolin/.config/gondolin/guest"
+    ]
+  },
+  "formatter": { "indentStyle": "space", "lineWidth": 100 },
+  "javascript": { "formatter": { "arrowParentheses": "asNeeded" } },
+  "linter": { "enabled": false }
+}
