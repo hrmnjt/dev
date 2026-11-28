@@ -235,16 +235,12 @@ that pane and read its `untrusted_reason`. A missing worktree tab reopens from
 
 ## Checks
 
-Run disposable real-Git fixtures with mocked Rex sessions, tabs, palette
-prompts:
-
-```bash
-./_scripts/tests/rex-worktrees.sh
-```
-
-Requires a running Rex server; it does not change real sessions. Real shortcuts,
-palette interaction, tab selection, tab-only program shutdown, and resuming
-programs after a restart still need interactive verification.
+`just test` runs disposable real-Git fixtures with mocked Rex sessions, tabs
+and palette prompts. Inside a Rex terminal the suite runs through Rex itself
+and needs a running server; elsewhere it runs under LuaJIT with a stand-in for
+Rex's runtime (`_tests/rex/runtime.lua`). It never changes real sessions.
+Real shortcuts, palette interaction, tab selection, tab-only program shutdown,
+and resuming programs after a restart still need interactive verification.
 
 To try a branch's actions before deploying them, run its `init.lua` from a Rex
 terminal; the actions then load the `worktrees.lua` beside it, never the

@@ -10,6 +10,25 @@
 @doctor only_check="false" verbose="false":
     DOCTOR_ONLY_CHECK="{{only_check}}" DOCTOR_VERBOSE="{{verbose}}" /bin/sh ./_scripts/doctor.sh
 
+# --- Checks ---
+
+# Lint the tracked files with the doctor's repository checks. Changes nothing.
+check:
+    @/bin/sh ./_scripts/doctor.sh --only-check
+
+# The launcher's exact Gondolin SDK and a Pi SDK matching the installed Pi go
+# into the Git-ignored _tests/.deps, never into the launcher's own directory.
+# Install what the tests import.
+test-deps:
+    mkdir -p _tests/.deps/gondolin
+    cp gondolin/.config/gondolin/package.json gondolin/.config/gondolin/package-lock.json _tests/.deps/gondolin/
+    npm ci --prefix _tests/.deps/gondolin
+    npm install --ignore-scripts --no-save --prefix _tests/.deps/pi "@earendil-works/pi-coding-agent@$(~/.pi/agent/bin/pi --version 2>/dev/null || echo latest)"
+
+# Run every test suite. Run `just test-deps` once first, and after a pin bump.
+test:
+    node --test "_tests/{git,gondolin,pi,rex,scripts}/*.test.{mjs,ts}"
+
 # --- Stow commands ---
 
 # Top-level directory nomenclature:

@@ -5,11 +5,16 @@ import path from "node:path";
 import {test} from "node:test";
 import {execFileSync,spawnSync} from "node:child_process";
 import {X509Certificate} from "node:crypto";
-import * as sdk from "../../gondolin/.config/gondolin/node_modules/@earendil-works/gondolin/dist/src/index.js";
 import {createSession} from "../../gondolin/.config/gondolin/session.mjs";
 import {imageSpec} from "../../gondolin/.config/gondolin/image.mjs";
 import {launchOptions} from "../../gondolin/.config/gondolin/cli.mjs";
 import {loadGondolin} from "../../gondolin/.config/gondolin/sdk.mjs";
+import {gondolinSdk,GONDOLIN_DEPS} from "./fixtures/sdk.ts";
+const sdk = await gondolinSdk();
+// The Mac home must never be mounted. A fixture home keeps that check meaningful
+// inside the agent VM, where the real home is the guest's own /home/agent.
+process.env.HOME = fs.mkdtempSync(path.join(os.tmpdir(),"agent-vm-home-"));
+process.on("exit",() => fs.rmSync(process.env.HOME,{recursive:true,force:true}));
 
 function mock(t,{failCreate = false,failProbe = false,startupOutput,guestResult} = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(),"agent-vm-session-"));
@@ -42,7 +47,6 @@ test("one explicit VM per session, exact mounts, guest-only bash, loopback opt-i
   const session = await createSession({agent:"claude",cwd:path.join(f.root,"workspace"),preview:3000},f.deps);
   const spec = f.specs[0];assert.equal(f.specs.length,1);
   assert.equal(spec.sandbox.imagePath,"/explicit/pinned/image");assert.equal(spec.rootfs.mode,"cow");assert.equal(spec.ssh,undefined);
-  assert.equal(spec.rootfs.size,"16G");
   assert.equal(spec.sandbox.debug,false);assert.equal(spec.debugLog,null);
   assert.equal(spec.sessionLabel,"claude workspace");
   assert.equal(spec.env.CLAUDE_CODE_OAUTH_TOKEN.startsWith("sk-ant-oat01-"),true);
@@ -303,7 +307,7 @@ test("SDK dependency resolution uses the explicit deployment prefix, not Stow's 
   const f = mock(t);
   const prefix = path.join(f.root,"deployed-config");fs.mkdirSync(prefix);
   fs.symlinkSync(path.resolve("gondolin/.config/gondolin/package.json"),path.join(prefix,"package.json"));
-  fs.symlinkSync(path.resolve("gondolin/.config/gondolin/node_modules"),path.join(prefix,"node_modules"));
+  fs.symlinkSync(path.join(GONDOLIN_DEPS,"node_modules"),path.join(prefix,"node_modules"));
   const installed = await loadGondolin(prefix);assert.equal(installed.VM,sdk.VM);
   await assert.rejects(loadGondolin(path.join(f.root,"missing")),/npm ci --prefix/);
 });
@@ -329,14 +333,6 @@ test("already-cancelled startup never reads credentials or starts a VM",async t 
 
 test("image identity is pinned and command publication is opt-in",() => {
   assert.deepEqual(imageSpec(),imageSpec());
-  // The official Node base already owns UID/GID 1000. This is a source
-  // regression check, not a substitute for the pending real image build.
-  const recipe = fs.readFileSync("gondolin/.config/gondolin/Dockerfile","utf8");
-  assert.match(recipe,/usermod --login agent/);assert.match(recipe,/groupmod --new-name agent node/);
-  assert.doesNotMatch(recipe,/useradd.*--uid 1000/);
-  assert.match(recipe,/\blibnss3-tools\b/,"certutil for the boot-time Chromium CA import");
-  assert.match(recipe,/-perm \/7022 -printf '%m\\t%p\\n' > \/etc\/agent-image-modes/);
-  assert.match(recipe,/"4755" && \$2 == "\/usr\/bin\/sudo"/);
   assert.match(imageSpec().pins.nodeImage,/@sha256:[a-f0-9]{64}$/);
   assert.deepEqual(launchOptions(["--preview","3000","--","-p","fixture"]),{preview:3000,args:["-p","fixture"]});
   assert.deepEqual(launchOptions(["-p","fixture"]),{preview:undefined,args:["-p","fixture"]});

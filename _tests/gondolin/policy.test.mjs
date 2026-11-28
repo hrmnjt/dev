@@ -6,7 +6,8 @@ import {execFileSync} from "node:child_process";
 import {test} from "node:test";
 import {projectInfo,globalGitConfig,guestEnv,providerGuard,agentCommand,parsePreview,themeFile,selectedTheme} from "../../gondolin/.config/gondolin/policy.mjs";
 import {secretDefinitions,credentialStatus} from "../../gondolin/.config/gondolin/credentials.mjs";
-import {createHttpHooks,RealFSProvider,SandboxVfsProvider} from "../../gondolin/.config/gondolin/node_modules/@earendil-works/gondolin/dist/src/index.js";
+import {gondolinSdk} from "./fixtures/sdk.ts";
+const {createHttpHooks,RealFSProvider,SandboxVfsProvider} = await gondolinSdk();
 
 function fixture(t) {
   // macOS TMPDIR (/var/folders) is a symlink; the policy compares canonical paths.

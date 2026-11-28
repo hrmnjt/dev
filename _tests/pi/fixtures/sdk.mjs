@@ -21,11 +21,10 @@ export function piSdkRoot() {
       if (isPackage(path.join(dir,"node_modules",NAME))) return path.join(dir,"node_modules",NAME);
     }
   } catch { /* No readable host Pi launcher. */ }
-  // A Bun binary ships no Node SDK; tests then use a disposable copy in _scratch.
-  for (const dir of [path.join(ROOT,"_scratch/pi-sdk/node_modules",NAME),path.join("/opt/homebrew/lib/node_modules",NAME)]) {
+  // A Bun binary ships no Node SDK; `just test-deps` installs a disposable copy.
+  for (const dir of [path.join("/opt/homebrew/lib/node_modules",NAME),path.join(ROOT,"_tests/.deps/pi/node_modules",NAME)]) {
     if (isPackage(dir)) return dir;
   }
-  throw new Error(`Pi SDK not found. Install a disposable copy matching host Pi:
-  npm install --ignore-scripts --prefix _scratch/pi-sdk "${NAME}@$(~/.pi/agent/bin/pi --version)"
+  throw new Error(`Pi SDK not found; run: just test-deps
 or set PI_TEST_SDK_ROOT to an installed ${NAME} package directory.`);
 }

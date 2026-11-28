@@ -145,34 +145,19 @@ llm start
 
 #### Checking repository and host health
 
-All doctor modes are non-mutating:
-
 ```bash
-just doctor --only-check  # portable repository checks
-just doctor               # also inspect the deployed Mac setup
-just doctor --verbose     # include commands and captured integration output
+just check             # lint the tracked files
+just test              # every test suite
+just doctor            # check, plus an inspection of the deployed Mac setup
+just doctor --verbose  # include commands and captured output
 ```
 
-Repository checks cover shell syntax, JSON/TOML, Git/Just configuration,
-whitespace/conflict markers and fail-closed Git identity. Missing tools produce
-warnings. Host checks also inspect packages, Stow links, Pi/Gondolin setup,
-Keychain expiry and app integrations; they do not boot a VM, prove isolation or
-test a push/PR. Add `--verbose` to either mode for diagnostics.
-
-Run focused script regressions separately; doctor does not run them:
-
-```bash
-./_scripts/tests/doctor-stow.sh
-./_scripts/tests/doctor-repository.sh
-./_scripts/tests/sshsetup.sh
-./_scripts/tests/rex-worktrees.sh
-./_scripts/tests/theme.sh
-```
-
-These use disposable fixtures rather than changing your real home or sessions.
-See [VM/Pi tests and host checks](gondolin/README.md#checks)
-for SDK/dependency setup and the opt-in live VM test, and
-[Rex checks](rex/README.md#checks) for its server requirement and interactive checks.
+None of these change anything. `just test` needs `just test-deps` once, and
+again after a pin bump. It runs in the agent VM as well as on the Mac; a suite
+that needs Rex or LuaJIT, zsh, Neovim or Stow skips with a message when it is
+missing. The doctor inspects packages, Stow links, Pi/Gondolin setup, Keychain
+expiry and app integrations; it does not boot a VM, prove isolation or test a
+push. See [VM checks](gondolin/README.md#checks) for the opt-in live VM test.
 
 #### Managing macOS defaults
 
