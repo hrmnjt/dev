@@ -64,7 +64,7 @@ unstowall:
 
 # Switching records the choice for Zsh and Neovim, links Ghostty's overlay, and
 # on macOS sets dark mode, the accent colour, the wallpaper and AeroSpace borders.
-# Run on the host Mac after `just stowall`. See NORD.md.
+# Run on the host Mac after `just stowall`. See THEMES.md.
 # Print the selected theme, or switch to gruvbox (the default) or nord.
 theme name="":
     @node ./_scripts/theme.ts {{quote(name)}}

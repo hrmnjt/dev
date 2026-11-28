@@ -170,6 +170,6 @@ Do not expose the router or model cache to the VM. See [llama.cpp](../llama/READ
 
 Themes are discovered under `~/.pi/agent/themes/`; `gruvbox-dark` remains the
 tracked choice. After `just theme nord`, pick `nord` in Pi's settings; the
-choice stays in host-local `settings.json`. See [Nord](../NORD.md). New Pi source/config resources are read-only to VM tools;
+choice stays in host-local `settings.json`. See [Themes](../THEMES.md). New Pi source/config resources are read-only to VM tools;
 changes to those protected trees require a deliberate host edit/deployment,
 not an agent bypass. Keep private session material local unless a cloud handoff is approved.

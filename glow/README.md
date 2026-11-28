@@ -9,9 +9,9 @@ glow/.config/glow/themes/gruvbox-dark-hard.json -> ~/.config/glow/themes/gruvbox
 glow/.config/glow/themes/nord.json -> ~/.config/glow/themes/nord.json
 ```
 
-The palette comes from [the repository reference](../GRUVBOX.md) and is based
+The palette comes from [the repository reference](../THEMES.md) and is based
 on the earlier tracked Glow style; `nord.json` keeps its structure with
-[Nord](../NORD.md) colors. `zsh/.zshrc` sets `GLOW_STYLE` to the installed
+[Nord](../THEMES.md#nord) colors. `zsh/.zshrc` sets `GLOW_STYLE` to the installed
 stylesheet for the selected theme using `$HOME`, so both `glow README.md` and
 Glow's TUI pick it up; open shells follow `just theme` at their next prompt. Glow needs an absolute style path at render
 time; putting `~` or `$HOME` literally in `glow.yml` does not work reliably.

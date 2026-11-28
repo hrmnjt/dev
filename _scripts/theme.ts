@@ -5,7 +5,7 @@
 // at each prompt (fzf, Glow, Lazygit, Starship); Neovim and the Claude VM
 // launcher read it at start. Switching also links Ghostty's overlay and, on
 // macOS, sets dark mode, the accent colour, the wallpaper and live AeroSpace
-// borders. See NORD.md.
+// borders. See THEMES.md.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";

@@ -153,7 +153,7 @@ export async function createSession(options, dependencies = {}) {
         ? path.join(checkout, "claude/.config/agent-vm/claude")
         : path.join(os.homedir(), ".config/agent-vm/claude");
       roPaths.push(fs.realpathSync(source), path.join(checkout, "gondolin/.local/bin"));
-      // Claude's theme follows `just theme` at each launch (NORD.md). The tracked
+      // Claude's theme follows `just theme` at each launch (THEMES.md). The tracked
       // file names Gruvbox; served as managed settings, /theme can't override it.
       const settings = readJson(path.join(source, "settings.json"));
       if (

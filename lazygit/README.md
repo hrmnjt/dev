@@ -20,7 +20,7 @@ lazygit/.config/lazygit/nord.yml -> ~/.config/lazygit/nord.yml
 `nord.yml` holds only Nord theme colors. With `just theme nord`, Zsh sets
 `LG_CONFIG_FILE` to `config.yml,nord.yml`, so Lazygit merges them in that
 order. Inside Neovim, LazyVim adds its own theme file from the colorscheme on
-top. See [Nord](../NORD.md).
+top. See [Themes](../THEMES.md).
 
 ## Install
 

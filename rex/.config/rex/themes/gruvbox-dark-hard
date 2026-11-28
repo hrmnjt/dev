@@ -1,5 +1,5 @@
 # Classic Gruvbox Dark Hard, in Rex's supported Ghostty theme format.
-# Match Ghostty's explicit cursor and selection overrides; see GRUVBOX.md.
+# Match Ghostty's explicit cursor and selection overrides; see THEMES.md.
 background = #1d2021
 foreground = #ebdbb2
 cursor-color = #fabd2f

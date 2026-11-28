@@ -90,7 +90,7 @@ not a lossless transformation of directives, includes, and comments.
   background so Ghostty controls the terminal backdrop. After `just theme nord`,
   new Neovim instances use `gbprod/nord.nvim`, also transparent;
   `lua/config/theme.lua` reads the selection at start, also for lazy.nvim's
-  install screen (see [Nord](../NORD.md)).
+  install screen (see [Themes](../THEMES.md)).
 - Show 80/120-column guides.
 - Include hidden and Git-ignored files in pickers by default.
 - Install and theme Lazygit for LazyVim's built-in Git interface.

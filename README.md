@@ -94,7 +94,7 @@ agent-vm doctor
 # permissions when using the Ivanti VPN commands; see the ivanti/README.md
 # 11.3. Sign in to required browser, email, messaging, and work applications
 
-# 12. Theme: Gruvbox by default; `just theme nord` switches (see NORD.md)
+# 12. Theme: Gruvbox by default; `just theme nord` switches (see THEMES.md)
 just theme gruvbox
 
 # 12.1. Review and apply intentional behavioral defaults
@@ -120,8 +120,7 @@ llm start
 
 #### Setup references
 
-- [Gruvbox Dark Hard palette and application map](GRUVBOX.md)
-- [Nord palette and theme switch](NORD.md)
+- [Themes: Gruvbox Dark Hard and Nord, the palettes, the switch and the application map](THEMES.md)
 - [AeroSpace](aerospace/README.md)
 - [Ghostty](ghostty/README.md)
 - [Glow](glow/README.md)
@@ -197,7 +196,7 @@ just theme nord     # or: just theme gruvbox
 
 Then reload Ghostty with Cmd+Shift+, and run **Apply Appearance Preferences**
 in Rex's command palette; open shells and new Neovim and `claude` sessions
-follow on their own, and Pi switches in its settings. See [Nord](NORD.md) for
+follow on their own, and Pi switches in its settings. See [Themes](THEMES.md) for
 what each app does.
 
 #### Managing packages

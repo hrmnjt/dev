@@ -18,7 +18,7 @@ sessions or configuration directory are mounted.
 - Permission mode `bypassPermissions`; nested Claude Bash sandboxing is off
   because Gondolin is the boundary.
 - Opus and the saved `claude-opus-5-5/xhigh` preference are retained.
-- The theme follows `just theme` at launch ([Nord](../NORD.md)): the tracked
+- The theme follows `just theme` at launch ([Themes](../THEMES.md)): the tracked
   settings name Gruvbox Dark Hard, and the launcher serves `custom:nord` instead
   when Nord is selected. Managed settings fix it, so `/theme` can't change it;
   restart `claude` after a switch.

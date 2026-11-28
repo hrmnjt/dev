@@ -75,7 +75,7 @@ alias llm='node "$HOME/.local/bin/llm.ts"'
 # Theme for fzf, Glow, Lazygit and Starship: Gruvbox Dark Hard unless
 # `just theme nord` selected Nord. This block owns the four variables below.
 # Rereading the one-line selection before each prompt lets open shells follow
-# a switch; see NORD.md.
+# a switch; see THEMES.md.
 _theme_file="${XDG_STATE_HOME:-$HOME/.local/state}/hrmnjt-dev/theme"
 _theme_apply() {
   local theme=gruvbox
