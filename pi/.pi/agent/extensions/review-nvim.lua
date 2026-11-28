@@ -23,9 +23,7 @@ local state = {
 }
 
 local function write_payload(payload)
-  if state.output_written then
-    return true
-  end
+  if state.output_written then return true end
 
   if not state.output_path or state.output_path == "" then
     vim.notify("Could not return review to pi: output path is missing", vim.log.levels.ERROR)
@@ -47,38 +45,26 @@ end
 
 local function fail(message)
   write_payload({ protocol = state.protocol, action = "error", message = tostring(message) })
-  vim.schedule(function()
-    vim.cmd("qa!")
-  end)
+  vim.schedule(function() vim.cmd("qa!") end)
 end
 
 local function decode_git_command()
   local encoded = vim.env.PI_REVIEW_GIT_COMMAND
-  if not encoded or encoded == "" then
-    error("PI_REVIEW_GIT_COMMAND is missing")
-  end
+  if not encoded or encoded == "" then error("PI_REVIEW_GIT_COMMAND is missing") end
 
   local ok, command = pcall(vim.json.decode, encoded)
-  if not ok or type(command) ~= "table" or command[1] ~= "git" then
-    error("PI_REVIEW_GIT_COMMAND is invalid")
-  end
+  if not ok or type(command) ~= "table" or command[1] ~= "git" then error("PI_REVIEW_GIT_COMMAND is invalid") end
 
   for _, argument in ipairs(command) do
-    if type(argument) ~= "string" then
-      error("PI_REVIEW_GIT_COMMAND contains a non-string argument")
-    end
+    if type(argument) ~= "string" then error("PI_REVIEW_GIT_COMMAND contains a non-string argument") end
   end
   return command
 end
 
 local function marker_path(line)
   local path = line:sub(5)
-  if path == "/dev/null" then
-    return nil
-  end
-  if path:sub(1, 2) == "a/" or path:sub(1, 2) == "b/" then
-    path = path:sub(3)
-  end
+  if path == "/dev/null" then return nil end
+  if path:sub(1, 2) == "a/" or path:sub(1, 2) == "b/" then path = path:sub(3) end
   return path
 end
 
@@ -201,9 +187,7 @@ end
 local function comments_for_file(file)
   local count = 0
   for _, comment in pairs(state.comments) do
-    if comment.anchor.file == file then
-      count = count + 1
-    end
+    if comment.anchor.file == file then count = count + 1 end
   end
   return count
 end
@@ -218,35 +202,23 @@ local function sorted_comment_rows()
 end
 
 local function update_winbar()
-  if not state.diff_win or not vim.api.nvim_win_is_valid(state.diff_win) then
-    return
-  end
+  if not state.diff_win or not vim.api.nvim_win_is_valid(state.diff_win) then return end
   local target = state.target:gsub("%%", "%%%%")
-  vim.wo[state.diff_win].winbar = string.format(
-    " PI Review: %s  |  %d files  |  %d comments ",
-    target,
-    #state.files,
-    comment_count()
-  )
+  vim.wo[state.diff_win].winbar =
+    string.format(" PI Review: %s  |  %d files  |  %d comments ", target, #state.files, comment_count())
 end
 
 local function render_file_list()
-  if not state.files_buf or not vim.api.nvim_buf_is_valid(state.files_buf) then
-    return
-  end
+  if not state.files_buf or not vim.api.nvim_buf_is_valid(state.files_buf) then return end
 
   local lines = {}
   for _, file in ipairs(state.files) do
     local count = comments_for_file(file)
     local comment_label = count > 0 and string.format("  [%dc]", count) or ""
-    table.insert(lines, string.format(
-      "%s  %s  +%d -%d%s",
-      file.status,
-      file.path,
-      file.additions,
-      file.deletions,
-      comment_label
-    ))
+    table.insert(
+      lines,
+      string.format("%s  %s  +%d -%d%s", file.status, file.path, file.additions, file.deletions, comment_label)
+    )
   end
 
   vim.bo[state.files_buf].modifiable = true
@@ -256,16 +228,12 @@ local function render_file_list()
 end
 
 local function render_comments()
-  if not state.diff_buf or not vim.api.nvim_buf_is_valid(state.diff_buf) then
-    return
-  end
+  if not state.diff_buf or not vim.api.nvim_buf_is_valid(state.diff_buf) then return end
 
   vim.api.nvim_buf_clear_namespace(state.diff_buf, state.namespace, 0, -1)
   for row, comment in pairs(state.comments) do
     local first_line = comment.body:match("^([^\n]*)") or comment.body
-    if #first_line > 100 then
-      first_line = first_line:sub(1, 97) .. "..."
-    end
+    if #first_line > 100 then first_line = first_line:sub(1, 97) .. "..." end
     vim.api.nvim_buf_set_extmark(state.diff_buf, state.namespace, row - 1, 0, {
       sign_text = "R",
       sign_hl_group = "DiagnosticInfo",
@@ -281,9 +249,7 @@ local function render_comments()
 end
 
 local function jump_to_row(row)
-  if not state.diff_win or not vim.api.nvim_win_is_valid(state.diff_win) then
-    return
-  end
+  if not state.diff_win or not vim.api.nvim_win_is_valid(state.diff_win) then return end
   vim.api.nvim_set_current_win(state.diff_win)
   vim.api.nvim_win_set_cursor(state.diff_win, { row, 0 })
   vim.cmd("normal! zz")
@@ -337,9 +303,7 @@ local function close_file_list()
   end
   state.files_win = nil
   state.files_buf = nil
-  if state.diff_win and vim.api.nvim_win_is_valid(state.diff_win) then
-    vim.api.nvim_set_current_win(state.diff_win)
-  end
+  if state.diff_win and vim.api.nvim_win_is_valid(state.diff_win) then vim.api.nvim_set_current_win(state.diff_win) end
 end
 
 local function map_normal(buffer, lhs, rhs, description)
@@ -352,14 +316,10 @@ local function map_normal(buffer, lhs, rhs, description)
 end
 
 local function jump_from_file_list()
-  if not state.files_win or not vim.api.nvim_win_is_valid(state.files_win) then
-    return
-  end
+  if not state.files_win or not vim.api.nvim_win_is_valid(state.files_win) then return end
   local index = vim.api.nvim_win_get_cursor(state.files_win)[1]
   local file = state.files[index]
-  if file then
-    jump_to_row(file.row)
-  end
+  if file then jump_to_row(file.row) end
 end
 
 local function setup_file_list_mappings(buffer)
@@ -436,13 +396,9 @@ local function output_comment(row, comment)
 
   if anchor.hunk then
     output_anchor.hunkHeader = anchor.hunk.header
-    if anchor.hunk.section ~= "" then
-      output_anchor.hunkSection = anchor.hunk.section
-    end
+    if anchor.hunk.section ~= "" then output_anchor.hunkSection = anchor.hunk.section end
   end
-  if anchor.kind then
-    output_anchor.lineKind = anchor.kind
-  end
+  if anchor.kind then output_anchor.lineKind = anchor.kind end
 
   return {
     id = comment.id,
@@ -462,9 +418,7 @@ local function submit_review()
     table.insert(comments, output_comment(row, state.comments[row]))
   end
 
-  if write_payload({ protocol = state.protocol, action = "submit", comments = comments }) then
-    vim.cmd("qa!")
-  end
+  if write_payload({ protocol = state.protocol, action = "submit", comments = comments }) then vim.cmd("qa!") end
 end
 
 local function cancel_review()
@@ -475,14 +429,10 @@ local function cancel_review()
       "&Discard\n&Return",
       2
     )
-    if answer ~= 1 then
-      return
-    end
+    if answer ~= 1 then return end
   end
 
-  if write_payload({ protocol = state.protocol, action = "cancel" }) then
-    vim.cmd("qa!")
-  end
+  if write_payload({ protocol = state.protocol, action = "cancel" }) then vim.cmd("qa!") end
 end
 
 local function delete_comment()
@@ -534,9 +484,7 @@ local function edit_comment()
   vim.wo[window].linebreak = true
 
   local function save(close_window)
-    if not vim.api.nvim_buf_is_valid(buffer) then
-      return
-    end
+    if not vim.api.nvim_buf_is_valid(buffer) then return end
     local body = table.concat(vim.api.nvim_buf_get_lines(buffer, 0, -1, false), "\n")
     if body:match("^%s*$") then
       state.comments[row] = nil
@@ -553,23 +501,17 @@ local function edit_comment()
     end
     vim.bo[buffer].modified = false
     render_comments()
-    if close_window and vim.api.nvim_win_is_valid(window) then
-      vim.api.nvim_win_close(window, true)
-    end
+    if close_window and vim.api.nvim_win_is_valid(window) then vim.api.nvim_win_close(window, true) end
   end
 
   vim.api.nvim_create_autocmd("BufWriteCmd", {
     buffer = buffer,
-    callback = function()
-      save(false)
-    end,
+    callback = function() save(false) end,
   })
 
   map_normal(buffer, "ZZ", function() save(true) end, "Pi review: save comment")
   map_normal(buffer, "ZQ", function()
-    if vim.api.nvim_win_is_valid(window) then
-      vim.api.nvim_win_close(window, true)
-    end
+    if vim.api.nvim_win_is_valid(window) then vim.api.nvim_win_close(window, true) end
   end, "Pi review: discard comment edit")
   vim.keymap.set({ "n", "i" }, "<C-s>", function() save(true) end, {
     buffer = buffer,
@@ -621,9 +563,7 @@ local function show_help()
     title_pos = "center",
   })
   local close = function()
-    if vim.api.nvim_win_is_valid(window) then
-      vim.api.nvim_win_close(window, true)
-    end
+    if vim.api.nvim_win_is_valid(window) then vim.api.nvim_win_close(window, true) end
   end
   map_normal(buffer, "q", close, "Pi review: close help")
   map_normal(buffer, "<Esc>", close, "Pi review: close help")
@@ -679,18 +619,12 @@ end
 local function start()
   local command = decode_git_command()
   local lines = vim.fn.systemlist(command)
-  if vim.v.shell_error ~= 0 then
-    error("git diff failed with exit code " .. tostring(vim.v.shell_error))
-  end
-  if #lines == 0 then
-    error("No changes were found for " .. state.target)
-  end
+  if vim.v.shell_error ~= 0 then error("git diff failed with exit code " .. tostring(vim.v.shell_error)) end
+  if #lines == 0 then error("No changes were found for " .. state.target) end
 
   state.lines = lines
   parse_diff(lines)
-  if #state.files == 0 then
-    error("Could not parse any changed files from git diff")
-  end
+  if #state.files == 0 then error("Could not parse any changed files from git diff") end
 
   setup_diff_buffer(lines)
   render_comments()
@@ -698,15 +632,11 @@ local function start()
   vim.api.nvim_create_autocmd("VimLeavePre", {
     once = true,
     callback = function()
-      if not state.output_written then
-        write_payload({ protocol = state.protocol, action = "cancel" })
-      end
+      if not state.output_written then write_payload({ protocol = state.protocol, action = "cancel" }) end
     end,
   })
 
-  if #state.files > 1 and vim.o.columns >= 90 then
-    toggle_file_list()
-  end
+  if #state.files > 1 and vim.o.columns >= 90 then toggle_file_list() end
 
   vim.api.nvim_echo({
     { "Pi review: ", "Title" },
@@ -715,6 +645,4 @@ local function start()
 end
 
 local ok, err = xpcall(start, debug.traceback)
-if not ok then
-  fail(err)
-end
+if not ok then fail(err) end

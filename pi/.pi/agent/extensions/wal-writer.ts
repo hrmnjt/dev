@@ -25,12 +25,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { withFileMutationQueue } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-const PERSONAL_REPO_ROOT = path.join(
-  os.homedir(),
-  "code",
-  "github.com",
-  "hrmnjt",
-);
+const PERSONAL_REPO_ROOT = path.join(os.homedir(), "code", "github.com", "hrmnjt");
 const WORKLOG_WAL_DIR = path.join(PERSONAL_REPO_ROOT, "worklog", "wal");
 const DAILY_TEMPLATE_NAME = "daily.md";
 const LOCK_WAIT_TIMEOUT_MS = 30_000;
@@ -90,8 +85,12 @@ type WalAppendDetails = {
 };
 
 const WalAppendOutput = Type.Object({
-  displayPath: Type.String(), date: Type.String(), compactDate: Type.String(),
-  created: Type.Boolean(), templateUsed: Type.Boolean(), appendedBytes: Type.Integer({ minimum: 1 }),
+  displayPath: Type.String(),
+  date: Type.String(),
+  compactDate: Type.String(),
+  created: Type.Boolean(),
+  templateUsed: Type.Boolean(),
+  appendedBytes: Type.Integer({ minimum: 1 }),
 });
 
 export function walAppendResult(details: WalAppendDetails) {
@@ -105,10 +104,7 @@ export function walAppendResult(details: WalAppendDetails) {
 
 function isNodeError(err: unknown, code: string): boolean {
   return Boolean(
-    err &&
-      typeof err === "object" &&
-      "code" in err &&
-      (err as { code?: unknown }).code === code,
+    err && typeof err === "object" && "code" in err && (err as { code?: unknown }).code === code,
   );
 }
 
@@ -155,11 +151,7 @@ function parseWalDate(input?: string): DateParts {
   const month = Number(mm);
   const day = Number(dd);
   const date = new Date(year, month - 1, day);
-  if (
-    date.getFullYear() !== year ||
-    date.getMonth() !== month - 1 ||
-    date.getDate() !== day
-  ) {
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
     throw new Error(`invalid calendar date: ${input}`);
   }
 
@@ -330,10 +322,7 @@ async function withCrossProcessLock<T>(
   }
 }
 
-async function appendWal(
-  input: WalAppendInput,
-  signal?: AbortSignal,
-): Promise<WalAppendDetails> {
+async function appendWal(input: WalAppendInput, signal?: AbortSignal): Promise<WalAppendDetails> {
   const config = getConfig();
   const date = parseWalDate(input.date);
   const targetPath = path.join(config.walDir, `${date.compact}.md`);
