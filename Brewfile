@@ -23,7 +23,7 @@ brew "zsh-syntax-highlighting"
 brew "ripgrep"
 # JSON processor used by local llama.cpp and settings helpers
 brew "jq"
-# Replacement for find - still trying to find more use of it
+# Replacement for find - mostly for Neovim's file pickers
 brew "fd"
 # Terminal Git interface used standalone and through LazyVim
 brew "lazygit"
@@ -62,7 +62,7 @@ brew "cloudflared"
 # Audio/video processing - occasionally needed for media tasks
 brew "ffmpeg"
 
-# MacOS containers - trying out
+# macOS containers
 brew "container"
 # Linux containers in a Podman machine; see podman/README.md
 brew "podman"
@@ -85,7 +85,7 @@ cask "zed"
 cask "postman"
 cask "bruno"
 
-# Browser - trying out brave, waiting for ladybird
+# Browser
 cask "brave-browser"
 
 # Desktop password manager with Touch ID unlock
@@ -103,7 +103,7 @@ cask "thunderbird"
 # Focused-window borders used alongside AeroSpace.
 tap "FelixKratz/formulae"
 brew "borders"
-# Tiling window manager trial to replace AltTab with workspace-based navigation.
+# Tiling window manager with workspace-based navigation.
 cask "nikitabobko/tap/aerospace"
 cask "itsycal"
 cask "monodraw"
