@@ -124,7 +124,5 @@ if (!running) {
   console.log("Start it from /Applications and try again.");
   process.exit(1);
 }
-if (command === "status") {
-  console.log(`VPN is ${state}`);
-  process.exitCode = { connected: 0, disconnected: 1, suspended: 2 }[state];
-} else for (const line of clicked ? plan.done(clicked) : [plan.idle[state]]) console.log(line);
+if (command === "status") console.log(`VPN is ${state}`);
+else for (const line of clicked ? plan.done(clicked) : [plan.idle[state]]) console.log(line);
