@@ -947,11 +947,38 @@ function Workflow:clean_target()
   if self:git(self.checkout, "status", "--porcelain=v1", "--untracked-files=all", "--ignore-submodules=none") ~= "" then
     fail("Worktree has modified, staged, or untracked files; nothing will be force-removed")
   end
+  -- A stopped rebase, bisect or similar keeps its state, and any commits it
+  -- has rewritten, only in this worktree's Git directory. Git removes that
+  -- too, and a clean tree doesn't show it.
+  local gitdir = line(self:git(self.checkout, "rev-parse", "--absolute-git-dir"))
+  for _, operation in ipairs(OPERATIONS) do
+    if readable(gitdir .. "/" .. operation[1]) then
+      fail("Worktree has an unfinished " .. operation[2] .. "; finish or abort it first")
+    end
+  end
+  -- Commits on a detached HEAD survive only while a branch or tag reaches them.
+  if target.branch == "" and trim(self:git(self.checkout, "for-each-ref", "--count=1", "--contains", "HEAD")) == "" then
+    fail("Worktree is on a detached HEAD with commits no branch or tag keeps; create a branch first")
+  end
   local index = self:git(self.checkout, "ls-files", "--stage")
   for entry in index:gmatch("[^\n]+") do
     if entry:match("^160000 ") then fail("Worktrees with submodules must be removed manually") end
   end
   return target
+end
+-- Ignored files don't block `git worktree remove`, which deletes them with
+-- the checkout. Names up to three for the confirmation; nil when there are none.
+function Workflow:ignored()
+  local names = {}
+  local raw = self:git(self.checkout, "status", "--porcelain=v1", "--ignored", "--untracked-files=normal")
+  for entry in raw:gmatch("[^\n]+") do
+    local name = entry:match("^!! (.+)$")
+    if name then table.insert(names, visible(name)) end
+  end
+  if #names == 0 then return nil end
+  local shown = table.concat(names, ", ", 1, math.min(#names, 3))
+  if #names > 3 then shown = shown .. " and " .. (#names - 3) .. " more" end
+  return "deletes ignored " .. shown
 end
 -- Checks the source tab strictly: one tab, only local terminals, all inside
 -- this checkout. Returns its window, the session's tab count, and the
@@ -1010,22 +1037,27 @@ local function home_path(path)
   if home and inside(path, home) then return "~" .. path:sub(#home + 1) end
   return path
 end
--- Delete asks in the palette, naming the project, branch and path and the
--- programs it will stop; Cancel comes first. It closes the worktree's tab
--- for real before Git runs, then removes the checkout with a detached
--- `git worktree remove`, so an action timeout or config reload can't leave
--- it half-removed. The branch is kept. Returns nil when cancelled.
+-- Delete asks in the palette, naming the project, branch and path, the
+-- programs it will stop and any ignored files that go with the checkout;
+-- Cancel comes first. It closes the worktree's tab for real before Git runs,
+-- then removes the checkout with a detached `git worktree remove`, so an
+-- action timeout or config reload can't leave it half-removed. The branch is
+-- kept. Returns nil when cancelled.
 function Workflow:delete()
   local target = self:clean_target()
   local window, _, programs = self:validate_source()
-  local branch = visible(target.branch ~= "" and target.branch or "detached")
+  local detached = target.branch == ""
+  local branch = visible(detached and "detached " .. (target.HEAD or ""):sub(1, 8) or target.branch)
+  local detail = #programs > 0 and ("stops " .. table.concat(programs, ", ")) or "closes its tab"
+  local ignored = self:ignored()
+  if ignored then detail = detail .. "; " .. ignored end
   local choice = self.ui:pick{ title = "Delete", confirm = "Choose",
-    placeholder = "Branch " .. branch .. " is kept",
+    placeholder = detached and "No branch here; another ref keeps its commit" or ("Branch " .. branch .. " is kept"),
     items = {
       { id = "cancel", title = "Cancel", subtitle = "Keep the worktree and its tab" },
       { id = "delete", title = "Delete " .. branch, icon = "folder",
         subtitle = visible(basename(self.primary)) .. " · " .. visible(home_path(self.checkout)),
-        detail = #programs > 0 and ("stops " .. table.concat(programs, ", ")) or "closes its tab" },
+        detail = detail },
     } }
   if choice ~= "delete" then return nil end
   self:clean_target()

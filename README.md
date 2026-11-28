@@ -262,6 +262,9 @@ test transcripts and intermediate fixes live in `git log`; entries through
 
 ### 202611
 
+- 20261128: Rex Delete refuses a worktree with an unfinished rebase, merge or
+  bisect, or a detached HEAD no branch keeps, and its confirmation names the
+  ignored files that go with the checkout.
 - 20261128: Added Pi's Nord theme, `pi/.pi/agent/themes/nord.json`, which the
   Nord entry promised but never shipped: VM agents can't write `.pi` paths.
   It sets the Gruvbox theme's 51 colors to Nord values; pick `nord` in Pi's
