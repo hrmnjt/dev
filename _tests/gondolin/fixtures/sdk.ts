@@ -7,6 +7,9 @@ import { loadGondolin } from "../../../gondolin/.config/gondolin/sdk.mjs";
 export const GONDOLIN_DEPS = path.resolve(import.meta.dirname, "../../.deps/gondolin");
 
 export async function gondolinSdk() {
-  try { return await loadGondolin(GONDOLIN_DEPS); }
-  catch { throw new Error("Gondolin SDK for tests is missing or older than pins.json; run: just deps"); }
+  try {
+    return await loadGondolin(GONDOLIN_DEPS);
+  } catch {
+    throw new Error("Gondolin SDK for tests is missing or older than pins.json; run: just deps");
+  }
 }
