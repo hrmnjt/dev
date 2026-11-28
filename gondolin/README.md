@@ -6,8 +6,8 @@ One shared Gondolin policy for Pi and Claude Code. Nothing installs, logs in, re
 
 - Pi's interface, model connection and OAuth refresh run on the Mac. Its model
   `read`, `write`, `edit` and `bash` tools run in one VM per Pi session, including
-  nested/codemode calls. User `!`/`!!`, review UI, clipboard attachments and the
-  deliberately narrow tldraw bridge remain host integrations.
+  nested/codemode calls. User `!`/`!!` and clipboard attachments remain
+  host integrations.
 - Typed `claude` is a **VM launcher**; the Mac CLI keeps its own settings. Each
   launch starts one disposable VM and attaches the terminal directly, with no tmux
   or Gondolin CLI `Ctrl-]` escape interception. Claude starts as UID 1000 with permission
@@ -275,7 +275,7 @@ upstream pushes. After a launcher or image change, check by hand what fixtures
 cannot: bindfs/non-root/mount probes; Claude sign-in placeholders, Ctrl+V,
 terminal status/bell, preview/Playwright, commit/push/PR and
 restart/history/memory; Pi overflow through real VM reads, codemode,
-review/answer/tldraw and reload/shutdown; and ruleset enforcement.
+answer and reload/shutdown; and ruleset enforcement.
 
 References: [Pi containerization/example](https://github.com/earendil-works/pi/tree/main/packages/coding-agent/examples/extensions/gondolin),
 [Gondolin custom images/networking](https://earendil-works.github.io/gondolin/),

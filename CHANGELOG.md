@@ -6,6 +6,8 @@ test transcripts and intermediate fixes live in `git log`; entries through
 
 ## 202611
 
+- 20261128: Removed Pi's `/review`, the WAL writer and the tldraw bridge; `/review-summary` is the one review
+  command. No Pi tool runs on the Mac any more.
 - 20261128: `just fmt` formats TypeScript, JavaScript, JSON and Lua with Biome
   and StyLua, and `just check` fails on unformatted code.
 - 20261128: `just check` and `just test` replace the separate test commands.

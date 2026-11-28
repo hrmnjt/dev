@@ -6,7 +6,7 @@ credentials, image and branch trials](../gondolin/README.md).
 
 ## Configuration
 
-`pi/.pi/agent/` contains intentional settings, ten focused extensions and the
+`pi/.pi/agent/` contains intentional settings, seven focused extensions and the
 Gruvbox and Nord themes. Mutable settings, authentication, sessions and dependencies remain
 host-local, not Stow source. `--no-folding` keeps `~/.pi` a real directory.
 
@@ -96,32 +96,6 @@ multiline answers, submit confirmation and cancellation remain unchanged. Busy,
 non-TUI, incomplete, malformed or oversized input is rejected; branch/model
 changes cannot submit stale results. No model fallback.
 
-### Diff review — `extensions/review.ts`, `review-nvim.lua`
-
-`/review` is a deliberate host Neovim command, not a model tool. Scratch buffers
-never open source files for writing. Comments return via a private temporary
-file, removed before Pi resumes. A private Git index includes untracked files
-without changing the real index/staging; base reviews use the merge base.
-Cleanup covers submit, cancel, errors and session shutdown.
-
-```text
-/review
-/review staged
-/review unstaged
-/review main...HEAD
-/review --base main
-/review --tui main...HEAD
-/review help
-```
-
-Neovim mappings: `[f`/`]f` files, `[c`/`]c` hunks, `[r`/`]r` comments,
-`<leader>rf` sidebar, `<leader>rc` add/edit, `<leader>rd` delete,
-`<leader>rs` or `ZZ` submit, `<leader>rq` or `ZQ` cancel, `<leader>rh` help.
-Multiline comments use an `acwrite` scratch buffer. `--tui` selects the retained
-Pi keyboard/mouse interface; missing Neovim reports an error rather than silently
-switching UI. Returned feedback includes path/hunk/line/context anchors and tells
-the agent to inspect current VM files and preserve unrelated changes.
-
 ### Review summary — `extensions/review-summary.ts`
 
 ```text
@@ -144,39 +118,6 @@ Keeps Python work uv-first. Gondolin's bash tool calls its command check before
 the VM runs anything: `pip`, `pip3`, `poetry`, `python -m pip`, `python -m venv`
 and `python -m py_compile` are rejected with uv alternatives. `/uv-help` sends a
 compact uv reference into the conversation. The VM image pins `uv` and `uvx`.
-
-### WAL writer — `extensions/wal-writer.ts`
-
-A deliberately retained narrow host integration: `wal_append(text, date?)` and
-`/wal status|append <markdown>` append Markdown to the Obsidian WAL daily note at
-`~/code/github.com/hrmnjt/worklog/wal/YYYYMMDD.md`. It runs in the host Pi
-process, locks the note, creates a missing note from `wal/daily.md` when present
-and takes no arbitrary target path. Codemode receives `{ displayPath, date,
-compactDate, created, templateUsed, appendedBytes }`, never absolute paths. Use it
-when asked to record a worklog, WAL, daily note or Obsidian note.
-
-### tldraw offline — `extensions/tldraw.ts`
-
-A deliberately retained narrow host integration, not arbitrary host filesystem
-access. Read the app-installed skill with `tldraw_guide`; do not copy proprietary
-skill contents into this repository. Discover the intended canvas by name with
-`tldraw_search(code)`, inspect ownership/shapes, then use
-`tldraw_exec(docId, code)` and `tldraw_screenshot(docId, …)`. Never request or print
-the app bearer token, use host curl as a workaround, or edit an open archive.
-
-Search/exec return parsed JSON (`response.result`); screenshots return metadata
-and a JPEG image block. In codemode:
-
-```js
-const shot = await tools.tldraw_screenshot({ docId, size: "medium" });
-image(shot.image);
-return { docId: shot.docId, pageName: shot.pageName };
-```
-
-Never log/return `shot.image.data`: that prints base64, not a picture. Screenshots
-enter the selected provider's context; use only trusted boards/providers. This
-bridge intentionally controls the Mac canvas app and is outside VM isolation.
-Test changes on a disposable saved canvas, never an unrelated board.
 
 ### Exit — `extensions/exit.ts`
 

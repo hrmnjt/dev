@@ -99,9 +99,6 @@ VM never reads it. Typed `claude` goes to the VM, so start the Mac CLI by path:
 - Outside-read blocking and mandatory Bash sandboxing, without exclusions or
   unsandboxed retries. Hooks/plugins/MCP are outside the Bash sandbox.
 
-The retired Herdr `SessionStart` entry in `claude/.claude/settings.json` still
-needs a deliberate host edit; this tree is read-only in the VM. Keep Rex's hook.
-
 ## Web sessions
 
 Claude Code on the web remains a complement for phone, browser and unattended
