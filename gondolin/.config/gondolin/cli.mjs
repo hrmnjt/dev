@@ -22,7 +22,6 @@ export async function main(argv = process.argv.slice(2)) {
   if (!agent || ["--help","help"].includes(agent)) {
     console.log("agent-vm build docker|podman\nagent-vm doctor\nclaude [--preview PORT] [Claude options]\nclaude setup-token  # throwaway VM, no host mounts or supplied credentials");return 0;
   }
-  if (agent === "pi" || agent === "trial-pi") throw new Error("Pi no longer uses agent-vm: run pi directly (see pi/README.md; branch trials: gondolin/README.md).");
   if (agent === "build") {await buildImage(rest[0]);return 0;}
   if (agent === "doctor") {
     let warnings = 0;

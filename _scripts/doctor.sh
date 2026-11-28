@@ -489,7 +489,6 @@ check_pi_discovered_extensions() {
     pi_name=${pi_entry##*/}
     pi_source="$ROOT/pi/.pi/agent/extensions/$pi_name"
     case "$pi_name" in
-      sandbox.ts) continue ;; # Reported as a retired extension by check_pi.
       *.ts|*.js) pi_loaded=$pi_entry ;;
       *)
         # Pi loads a subdirectory only through an entry point.
@@ -523,45 +522,20 @@ check_pi() {
     fail "Pi runtime settings"
   fi
 
-  if command_exists npm; then
-    npm_output=$(npm ls --prefix "$HOME/.pi/agent" --depth=0 2>&1)
-    npm_status=$?
-    debug "command: npm ls --prefix $HOME/.pi/agent --depth=0"
-    debug_output "$npm_output"
-    if [ "$npm_status" -eq 0 ]; then
-      pass "Pi extension dependencies"
-    else
-      fail "Pi extension dependencies (run: npm install --prefix ~/.pi/agent)"
-    fi
-  else
-    fail "Pi extension dependencies (npm unavailable)"
-  fi
-
   if [ -e "$HOME/.pi/agent/extensions/gondolin.ts" ]; then
     pass "Pi Gondolin extension deployment"
   else
     fail "Pi Gondolin extension missing (run: just stowall)"
   fi
-  # The Pi installer owns this entry point now. Only the old Stow link is stale.
-  case "$(readlink "$HOME/.local/bin/pi" 2>/dev/null)" in
-    */gondolin/.local/bin/pi)
-      fail "Retired Pi Stow wrapper at ~/.local/bin/pi (see pi/README.md#deploy)" ;;
-    *)
-      # Zsh functions and aliases aren't visible here; pi/README.md covers type -a.
-      pi_command=$(command -v pi 2>/dev/null) || pi_command=
-      debug "pi on PATH: ${pi_command:-none}"
-      if [ -n "$pi_command" ] && [ "$pi_command" -ef "$HOME/.pi/agent/bin/pi" ]; then
-        pass "pi on PATH is Pi's installer command"
-      else
-        warn "pi on PATH isn't Pi's installer command (see pi/README.md#deploy)"
-      fi ;;
-  esac
+  # Zsh functions and aliases aren't visible here; pi/README.md covers type -a.
+  pi_command=$(command -v pi 2>/dev/null) || pi_command=
+  debug "pi on PATH: ${pi_command:-none}"
+  if [ -n "$pi_command" ] && [ "$pi_command" -ef "$HOME/.pi/agent/bin/pi" ]; then
+    pass "pi on PATH is Pi's installer command"
+  else
+    warn "pi on PATH isn't Pi's installer command (see pi/README.md#deploy)"
+  fi
   check_pi_discovered_extensions
-  for retired in sandbox.ts lib/native-policy.ts lib/native-runtime.ts; do
-    if [ -e "$HOME/.pi/agent/extensions/$retired" ] || [ -L "$HOME/.pi/agent/extensions/$retired" ]; then
-      fail "Retired Pi extension $retired remains (see pi/README.md)"
-    fi
-  done
   if command_exists node && [ -f "$HOME/.config/gondolin/cli.mjs" ]; then
     vm_output=$(AGENT_VM_CONFIG="$HOME/.config/gondolin" node "$HOME/.config/gondolin/cli.mjs" doctor 2>&1)
     if [ "$?" -eq 0 ]; then
