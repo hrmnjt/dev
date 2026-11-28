@@ -80,7 +80,11 @@ test("VM registration is side-effect free, startup is singleflight and all direc
   assert.equal(bash.structuredContent.exit_code, 0);
   const denied = await f.hooks.get("tool_call")({ toolName: "powershell" }, f.ctx);
   assert.equal(denied.block, true);
-  assert.equal((await f.hooks.get("tool_call")({ toolName: "wal_append" }, f.ctx)).block, true, "no host tool is routed around the VM");
+  assert.equal(
+    (await f.hooks.get("tool_call")({ toolName: "wal_append" }, f.ctx)).block,
+    true,
+    "no host tool is routed around the VM",
+  );
   const prompt = await f.hooks.get("before_agent_start")({ systemPrompt: "base" }, f.ctx);
   assert.match(prompt.systemPrompt, /Gondolin VM/);
   await f.hooks.get("session_shutdown")({}, f.ctx);
