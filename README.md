@@ -152,8 +152,9 @@ just doctor            # check, plus an inspection of the deployed Mac setup
 just doctor --verbose  # include commands and captured output
 ```
 
-None of these change anything. `just test` needs `just test-deps` once, and
-again after a pin bump. It runs in the agent VM as well as on the Mac; a suite
+None of these change anything outside the Git-ignored `_tests/.deps/`, where
+the first `just test` installs what the tests import; run `just test-deps`
+again after a pin bump. `just test` runs in the agent VM as well as on the Mac; a suite
 that needs Rex or LuaJIT, zsh, Neovim or Stow skips with a message when it is
 missing. The doctor inspects packages, Stow links, Pi/Gondolin setup, Keychain
 expiry and app integrations; it does not boot a VM, prove isolation or test a

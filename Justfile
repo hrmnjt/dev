@@ -25,8 +25,10 @@ test-deps:
     npm ci --prefix _tests/.deps/gondolin
     npm install --ignore-scripts --no-save --prefix _tests/.deps/pi "@earendil-works/pi-coding-agent@$(~/.pi/agent/bin/pi --version 2>/dev/null || echo latest)"
 
-# Run every test suite. Run `just test-deps` once first, and after a pin bump.
+# Run every test suite. The first run installs what the tests import; run
+# `just test-deps` again after a pin bump.
 test:
+    @[ -d _tests/.deps/gondolin/node_modules ] && [ -d _tests/.deps/pi/node_modules ] || {{ just_executable() }} test-deps
     node --test "_tests/{git,gondolin,pi,rex,scripts}/*.test.{mjs,ts}"
 
 # --- Stow commands ---
