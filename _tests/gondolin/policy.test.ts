@@ -13,11 +13,11 @@ import {
   parsePreview,
   themeFile,
   selectedTheme,
-} from "../../gondolin/.config/gondolin/policy.mjs";
+} from "../../gondolin/.config/gondolin/policy.ts";
 import {
   secretDefinitions,
   credentialStatus,
-} from "../../gondolin/.config/gondolin/credentials.mjs";
+} from "../../gondolin/.config/gondolin/credentials.ts";
 import { gondolinSdk } from "./fixtures/sdk.ts";
 const { createHttpHooks, RealFSProvider, SandboxVfsProvider } = await gondolinSdk();
 

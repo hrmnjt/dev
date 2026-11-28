@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { piSdkRoot } from "./fixtures/sdk.mjs";
+import { piSdkRoot } from "./fixtures/sdk.ts";
 const sdk = piSdkRoot();
 const require = createRequire(path.join(sdk, "package.json"));
 const tuiPath = require.resolve("@earendil-works/pi-tui");

@@ -13,11 +13,11 @@ import {
   guestEnv,
   providerGuard,
   selectedTheme,
-} from "./policy.mjs";
-import { requireImage } from "./image.mjs";
-import { secretDefinitions } from "./credentials.mjs";
-import { startClipboard } from "./clipboard.mjs";
-import { loadGondolin } from "./sdk.mjs";
+} from "./policy.ts";
+import { requireImage } from "./image.ts";
+import { secretDefinitions } from "./credentials.ts";
+import { startClipboard } from "./clipboard.ts";
+import { loadGondolin } from "./sdk.ts";
 
 // Chromium ignores the system CA bundle and reads trust from the user's NSS
 // database ($1), here fed Gondolin's CA on stdin. The guest home is shared host

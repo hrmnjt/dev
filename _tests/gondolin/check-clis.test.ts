@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { test } from "node:test";
-import { verifyClis } from "../../gondolin/.config/gondolin/guest/check-clis.mjs";
+import { verifyClis } from "../../gondolin/.config/gondolin/guest/check-clis.ts";
 const pins = JSON.parse(fs.readFileSync("gondolin/.config/gondolin/pins.json", "utf8"));
 function fixture() {
   const f = {

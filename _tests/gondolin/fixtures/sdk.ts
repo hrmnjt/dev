@@ -2,7 +2,7 @@
 // `just deps` into _tests/.deps, never into the launcher's directory.
 // loadGondolin also checks it against pins.json, so a stale copy stops here.
 import path from "node:path";
-import { loadGondolin } from "../../../gondolin/.config/gondolin/sdk.mjs";
+import { loadGondolin } from "../../../gondolin/.config/gondolin/sdk.ts";
 
 export const GONDOLIN_DEPS = path.resolve(import.meta.dirname, "../../.deps/gondolin");
 

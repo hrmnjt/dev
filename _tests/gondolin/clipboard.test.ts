@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { startClipboard } from "../../gondolin/.config/gondolin/clipboard.mjs";
+import { startClipboard } from "../../gondolin/.config/gondolin/clipboard.ts";
 const exec = promisify(execFile);
 const png = Buffer.from("89504e470d0a1a0a0000000049454e44ae426082", "hex"); // Transport fixture, not decoder proof.
 
@@ -39,7 +39,7 @@ test("non-images and oversized payloads never cross the proxy", async t => {
 test("guest xclip/wl-paste adapters return image types/data only, never plain-text requests", async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "agent-vm-clipboard-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const source = path.resolve("gondolin/.config/gondolin/guest/clipboard.mjs");
+  const source = path.resolve("gondolin/.config/gondolin/guest/clipboard.ts");
   const clipboard = await startClipboard(async () => png);
   t.after(() => clipboard.close());
   const env = {

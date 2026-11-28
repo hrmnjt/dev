@@ -26,13 +26,13 @@ RUN playwright install --with-deps chromium && chmod -R a+rX /opt/playwright \
 RUN printf '%s\n' 'Defaults:agent env_keep += "SSL_CERT_FILE CURL_CA_BUNDLE REQUESTS_CA_BUNDLE NODE_EXTRA_CA_CERTS"' \
       'agent ALL=(ALL:ALL) NOPASSWD: ALL' > /etc/sudoers.d/agent \
     && chmod 0440 /etc/sudoers.d/agent && visudo -cf /etc/sudoers.d/agent
-COPY guest/clipboard.mjs /usr/local/lib/agent-clipboard.mjs
+COPY guest/clipboard.ts /usr/local/lib/agent-clipboard.ts
 COPY guest/agent-enter /usr/local/bin/agent-enter
-COPY guest/check-clis.mjs /usr/local/lib/agent-check-clis.mjs
-RUN chmod 755 /usr/local/bin/agent-enter /usr/local/lib/agent-clipboard.mjs \
-    && ln -s /usr/local/lib/agent-clipboard.mjs /usr/local/bin/xclip \
-    && ln -s /usr/local/lib/agent-clipboard.mjs /usr/local/bin/wl-paste \
-    && node /usr/local/lib/agent-check-clis.mjs
+COPY guest/check-clis.ts /usr/local/lib/agent-check-clis.ts
+RUN chmod 755 /usr/local/bin/agent-enter /usr/local/lib/agent-clipboard.ts \
+    && ln -s /usr/local/lib/agent-clipboard.ts /usr/local/bin/xclip \
+    && ln -s /usr/local/lib/agent-clipboard.ts /usr/local/bin/wl-paste \
+    && node /usr/local/lib/agent-check-clis.ts
 # Gondolin's macOS build extracts this image with non-root bsdtar, which drops
 # setuid/setgid/sticky bits and applies the umask. Record those modes for the
 # launcher to restore at boot; sudo must be among them.
