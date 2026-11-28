@@ -243,12 +243,12 @@ To deploy, quit running agents and follow [Pi deployment](../pi/README.md#deploy
 ```bash
 just check
 just test
-just test-deps   # again after a pin bump
+just deps   # again after a pin bump
 ```
 
-The first `just test` runs `just test-deps`, which installs the launcher's exact SDK and a Pi SDK into the
-Git-ignored `_tests/.deps/`, never into the launcher's own directory, so the
-suites also run in an agent VM. Pi suites prefer the installed Pi's own Node
+The first `just test` runs `just deps`, which installs the launcher's exact
+SDK and a Pi SDK into the Git-ignored `_tests/.deps/`, never into the
+launcher's own directory, so the suites also run in an agent VM. Pi suites prefer the installed Pi's own Node
 SDK when it has one; `PI_TEST_SDK_ROOT` overrides.
 
 Unit tests use real VFS providers and HTTP substitution hooks,
