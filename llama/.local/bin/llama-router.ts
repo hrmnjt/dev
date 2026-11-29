@@ -23,7 +23,7 @@ try {
 }
 
 fs.mkdirSync(models, { recursive: true });
-const env = { ...process.env, LLAMA_CACHE: models };
+const env: NodeJS.ProcessEnv = { ...process.env, LLAMA_CACHE: models };
 // launchd does not inherit the interactive shell environment. Reuse the token
 // written by `hf auth login`, which is also one of the locations Pi searches.
 if (!env.HF_TOKEN) {
