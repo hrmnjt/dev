@@ -100,14 +100,13 @@ changes cannot submit stale results. No model fallback.
 ### Review summary — `extensions/review-summary.ts`
 
 ```text
-/review-summary [base]
-/review-summary help
+/review-summary [rubric] [base]
 ```
 
 Sends a review kickoff for the pinned range from the merge base to `HEAD`,
-default base `main`: the commits, changed files and diff stat, followed by the
-rubric in `extensions/lib/review-rubric.md`. Edit that file to change what a
-review checks and how its report reads; it is read on every run.
+default base `main`: the commits, changed files and diff stat, then one rubric
+from `extensions/lib/rubrics/`, default `data`. A rubric is a Markdown file
+named by what you type; edit it, or add one. The folder is read on every run.
 
 ### uv guard — `extensions/uv.ts`
 

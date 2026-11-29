@@ -10,6 +10,9 @@ test transcripts and intermediate fixes live in `git log`; entries through
 - 20261129: Added the Steam cask to the Brewfile.
 - 20261129: The macOS defaults helper is now `./_scripts/macos-defaults.ts`, ported
   to TypeScript. Its commands and its backups are unchanged.
+- 20261129: Pi's `/review-summary` takes a rubric name. `data`, for
+  data-engineering reviews, is the default; `/review-summary general` gives the
+  earlier one. Rubrics are Markdown files in `extensions/lib/rubrics/`.
 - 20261129: The GitHub SSH setup is now `./_scripts/sshsetup.ts`, ported to
   TypeScript. It behaves as before.
 - 20261128: `just doctor` inspects the Mac only and is TypeScript now.
