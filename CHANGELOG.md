@@ -6,6 +6,7 @@ test transcripts and intermediate fixes live in `git log`; entries through
 
 ## 202611
 
+- 20261129: `just check` type-checks the TypeScript with `tsc`.
 - 20261129: Added the Steam cask to the Brewfile.
 - 20261129: The macOS defaults helper is now `./_scripts/macos-defaults.ts`, ported
   to TypeScript. Its commands and its backups are unchanged.

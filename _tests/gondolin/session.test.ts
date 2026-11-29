@@ -16,7 +16,11 @@ const sdk = await gondolinSdk();
 process.env.HOME = fs.mkdtempSync(path.join(os.tmpdir(), "agent-vm-home-"));
 process.on("exit", () => fs.rmSync(process.env.HOME, { recursive: true, force: true }));
 
-function mock(t, { failCreate = false, failProbe = false, startupOutput, guestResult } = {}) {
+// The fixture is deliberately loose: tests reach into it and replace parts.
+function mock(
+  t,
+  { failCreate = false, failProbe = false, startupOutput, guestResult }: Record<string, any> = {},
+): any {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "agent-vm-session-"));
   fs.mkdirSync(path.join(root, "workspace"));
   execFileSync("git", ["init", "-q", path.join(root, "workspace")]);
@@ -131,7 +135,7 @@ test("one explicit VM per session, exact mounts, guest-only bash, loopback opt-i
       text += b;
     },
     env: { ANTHROPIC_API_KEY: "must-not-forward" },
-  });
+  } as object);
   assert.equal(text, "guest-output");
   assert.equal(result.exitCode, 0);
   const command = f.calls.at(-1);
@@ -200,7 +204,7 @@ test("bindfs tolerates Gondolin's binds, Git excludes are read-only and Claude s
   assert.equal(await read("/gitignore"), fs.readFileSync("git/.config/git/ignore", "utf8"));
   await assert.rejects(
     async () => config.open("/gitignore", "w"),
-    error => Math.abs(error.errno) === 30,
+    (error: any) => Math.abs(error.errno) === 30,
   );
   const claudeState = path.join(session.state, "claude-state"),
     seeded = path.join(claudeState, ".claude.json");
@@ -417,7 +421,7 @@ test("a failed CA import stops launch with certutil's output and cleans up", asy
 
 test("the NSS import creates the database once and replaces a changed CA by name", async t => {
   const missing = ["certutil", "openssl"].filter(
-    tool => spawnSync(tool, ["--version"]).error?.code === "ENOENT",
+    tool => (spawnSync(tool, ["--version"]).error as NodeJS.ErrnoException)?.code === "ENOENT",
   );
   if (missing.length) {
     t.skip(`${missing.join(" and ")} unavailable (libnss3-tools in the VM)`);
@@ -583,7 +587,7 @@ test("initialization failure identifies its stage and bounds, escapes and redact
   });
   await assert.rejects(
     createSession({ agent: "claude", cwd: path.join(f.root, "workspace") }, f.deps),
-    error => {
+    (error: any) => {
       assert.match(
         error.message,
         /Guest initialization failed during "guest clock sync" \(exit 1; no host fallback/,
@@ -639,7 +643,7 @@ test("Stow simulation excludes npm runtime state and the package README", t => {
     ["--simulate", "--verbose=1", "--no-folding", "-d", packages, "-t", target, "gondolin"],
     { encoding: "utf8" },
   );
-  if (result.error?.code === "ENOENT") {
+  if ((result.error as NodeJS.ErrnoException)?.code === "ENOENT") {
     t.skip("Stow unavailable");
     return;
   }

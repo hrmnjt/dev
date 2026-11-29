@@ -64,7 +64,8 @@ This repository grew by addition. Prefer the change that removes something.
   Lua where Neovim or Rex requires it. zsh is for the rc files only. Add no
   shell scripts and no embedded Python. Existing shell scripts may be fixed or
   shrunk, not extended; they are being ported. `just fmt` formats both
-  languages, and `just check` fails on unformatted code.
+  languages, and `just check` fails on unformatted code and on TypeScript
+  type errors.
 - **Replace, do not layer.** A change that supersedes something deletes it in
   the same pull request, with its guide text, checks and tests. Host clean-up
   steps go in the pull request description. Experiments stay on a branch until

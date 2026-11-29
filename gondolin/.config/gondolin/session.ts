@@ -15,9 +15,21 @@ import {
   selectedTheme,
 } from "./policy.ts";
 import { requireImage } from "./image.ts";
-import { secretDefinitions } from "./credentials.ts";
+import { type Secret, secretDefinitions } from "./credentials.ts";
 import { startClipboard } from "./clipboard.ts";
 import { loadGondolin } from "./sdk.ts";
+
+// What a test may put in place of the real thing.
+type Dependencies = {
+  requireImage?: () => { spec: { fingerprint: string }; directory: string };
+  config?: Record<string, any>;
+  sdk?: any;
+  keychainValue?: Parameters<typeof secretDefinitions>[1];
+  stateRoot?: string;
+  themeFile?: string;
+  startClipboard?: () => Promise<{ route: string; close: () => unknown }>;
+};
+type Abortable = { signal?: AbortSignal };
 
 // Chromium ignores the system CA bundle and reads trust from the user's NSS
 // database ($1), here fed Gondolin's CA on stdin. The guest home is shared host
@@ -33,7 +45,7 @@ mkdir -p "$db"
 certutil -D -n gondolin-mitm-ca -f /dev/null -d "sql:$db" </dev/null 2>/dev/null || true
 certutil -A -n gondolin-mitm-ca -t C,, -f /dev/null -d "sql:$db"`;
 
-export async function createSession(options, dependencies = {}) {
+export async function createSession(options, dependencies: Dependencies = {}) {
   const {
     agent,
     cwd = process.cwd(),
@@ -66,17 +78,21 @@ export async function createSession(options, dependencies = {}) {
     makePlaceholderFunc,
   } = sdk;
   const project = setupToken ? null : projectInfo(cwd);
-  const definitions = setupToken ? {} : secretDefinitions(agent, dependencies.keychainValue);
+  const definitions: Record<string, Secret> = setupToken
+    ? {}
+    : secretDefinitions(agent, dependencies.keychainValue);
   const secrets = Object.fromEntries(
     Object.entries(definitions).map(([name, { value, hosts, prefix }]) => [
       name,
       { value, hosts, placeholder: makePlaceholderFunc({ prefix, length: 48 }) },
     ]),
   );
-  const { httpHooks, env: secretEnv } = createHttpHooks({ secrets, blockInternalRanges: true });
+  const hooks = createHttpHooks({ secrets, blockInternalRanges: true });
+  const httpHooks = hooks.httpHooks;
+  const secretEnv: Record<string, string> = hooks.env;
   // TZ reaches every agent process; boot also links /etc/localtime for root
   // stages, sudo and `gondolin attach` shells, which don't get this environment.
-  const env = { ...guestEnv(secretEnv), TZ: timezone };
+  const env: Record<string, string> = { ...guestEnv(secretEnv), TZ: timezone };
   const mounts = {};
   let clipboard, vm;
   const stateRoot = dependencies.stateRoot ?? path.join(os.homedir(), ".local/state/agent-vm");
@@ -212,7 +228,7 @@ export async function createSession(options, dependencies = {}) {
       vfs: { mounts: project ? mounts : {}, fuseMount: "/mnt/agent-host" },
     });
     signal?.throwIfAborted();
-    const checked = async (stage, command, opts) => {
+    const checked = async (stage, command, opts = {}) => {
       signal?.throwIfAborted();
       const result = await vm.exec(command, { signal, ...opts });
       if (result.exitCode !== 0) {
@@ -348,7 +364,7 @@ export async function createSession(options, dependencies = {}) {
       },
       // The SDK merges VM defaults (including its CA bundle variables) with this
       // allowlisted environment. Never pass options.env supplied by Pi's host Bash tool.
-      exec(command, opts = {}) {
+      exec(command, opts: Record<string, any> = {}) {
         return vm.exec(["/usr/local/bin/agent-enter", ...command], {
           ...opts,
           env,
@@ -357,7 +373,7 @@ export async function createSession(options, dependencies = {}) {
       },
       // Pi's write/edit tools create files as the same non-root user as its bash
       // tool. The SDK's vm.fs runs as root and would leave root-owned guest files.
-      async writeFile(file, content, { signal } = {}) {
+      async writeFile(file, content, { signal }: Abortable = {}) {
         const result = await vm.exec(
           ["/usr/local/bin/agent-enter", "/bin/sh", "-c", 'cat > "$1"', "sh", file],
           { env, signal, cwd: project?.cwd ?? HOME, stdin: Buffer.from(content) },
@@ -367,7 +383,7 @@ export async function createSession(options, dependencies = {}) {
             `Guest write failed: ${String(result.stderr ?? "").trim() || "exit " + result.exitCode}`,
           );
       },
-      async mkdir(directory, { signal } = {}) {
+      async mkdir(directory, { signal }: Abortable = {}) {
         const result = await vm.exec(
           ["/usr/local/bin/agent-enter", "/bin/mkdir", "-p", "--", directory],
           { env, signal, cwd: project?.cwd ?? HOME },
@@ -377,7 +393,15 @@ export async function createSession(options, dependencies = {}) {
             `Guest mkdir failed: ${String(result.stderr ?? "").trim() || "exit " + result.exitCode}`,
           );
       },
-      async bash(command, directory, { onData, signal, timeout } = {}) {
+      async bash(
+        command,
+        directory,
+        {
+          onData,
+          signal,
+          timeout,
+        }: Abortable & { onData?: (chunk: Buffer) => void; timeout?: number } = {},
+      ) {
         signal?.throwIfAborted();
         const controller = new AbortController();
         const abort = () => controller.abort();

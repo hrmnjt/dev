@@ -12,11 +12,13 @@
 
 tools := "_tests/.deps/tools/node_modules/.bin"
 
-# Fail on TypeScript, JavaScript, JSON or Lua that is unformatted or does not
-# parse, and on a zsh rc file that does not parse. Changes nothing.
+# Fail on TypeScript, JSON or Lua that is unformatted or does not parse, on a
+# TypeScript type error, and on a zsh rc file that does not parse. Changes
+# nothing.
 check: _deps
     {{ tools }}/biome format --reporter=summary
     {{ tools }}/stylua --check --output-format=summary --allow-hidden .
+    {{ tools }}/tsc
     zsh -n zsh/.zshenv
     zsh -n zsh/.zprofile
     zsh -n zsh/.zshrc
@@ -41,11 +43,11 @@ deps:
     cp gondolin/.config/gondolin/package.json gondolin/.config/gondolin/package-lock.json _tests/.deps/gondolin/
     npm ci --prefix _tests/.deps/gondolin
     npm install --ignore-scripts --no-save --prefix _tests/.deps/pi "@earendil-works/pi-coding-agent@$(~/.pi/agent/bin/pi --version 2>/dev/null || echo latest)"
-    npm install --ignore-scripts --no-save --prefix _tests/.deps/tools @biomejs/biome@2.6.7 @johnnymorganz/stylua-bin@2.6.0
+    npm install --ignore-scripts --no-save --prefix _tests/.deps/tools @biomejs/biome@2.6.7 @johnnymorganz/stylua-bin@2.6.0 typescript@5.9.3 @types/node@24.19.4
 
 # The first check, format or test run installs them.
 _deps:
-    @[ -d _tests/.deps/tools/node_modules ] && [ -d _tests/.deps/gondolin/node_modules ] && [ -d _tests/.deps/pi/node_modules ] || {{ just_executable() }} deps
+    @[ -x _tests/.deps/tools/node_modules/.bin/tsc ] && [ -d _tests/.deps/gondolin/node_modules ] && [ -d _tests/.deps/pi/node_modules ] || {{ just_executable() }} deps
 
 # --- Stow commands ---
 
