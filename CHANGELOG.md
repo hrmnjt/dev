@@ -6,6 +6,9 @@ test transcripts and intermediate fixes live in `git log`; entries through
 
 ## 202611
 
+- 20261129: Rex Open (Cmd+Shift+O) lists each worktree with its branch and
+  directory, then the branches without one. Activity times, next steps, agent
+  states and the `tab open` marks are gone.
 - 20261129: `just check` type-checks the TypeScript with `tsc`.
 - 20261129: Added the Steam cask to the Brewfile.
 - 20261129: The macOS defaults helper is now `./_scripts/macos-defaults.ts`, ported

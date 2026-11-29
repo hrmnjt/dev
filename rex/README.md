@@ -76,7 +76,7 @@ Rex's CLI/API calls tabs “windows”; these are not separate macOS windows.
 | --- | --- |
 | **Cmd+Shift+K** | Pick a listed project, or type a checkout path; focus its checkout's tab or open it in the project's session. Works from any pane. |
 | **Cmd+Shift+N** | Type a branch name; track a matching fetched remote branch, otherwise create it from **local `main`**. Open its worktree as a focused tab in the project's session. No fetch. |
-| **Cmd+Shift+O** | Pick from the project's worktrees, newest activity first, each with its next step, then local branches without one. Focus its tab, reopen it, or create its worktree. |
+| **Cmd+Shift+O** | Pick one of the project's worktrees, or a local branch without one. Focus its tab, reopen it, or create its worktree. |
 | **Cmd+Shift+Backspace** | Confirm closing the worktree's tab, stopping its programs, and removing its checkout. Other tabs stay open. Keep the branch. |
 | **Cmd+K** | Switch between Rex sessions. |
 
@@ -115,45 +115,13 @@ prompt's width is set by the Rex app; actions can't change it.
 
 ### Open
 
-Open, titled **Worktrees**, lists every worktree of the project, then local
-branches without one. Each row shows the branch, what kind of row it is, its
-last activity, and its most urgent next step:
-
-```text
-Worktrees
-feat/app/example                     push 2
-  tab open · 2 hours ago
-main                   fetched 3 hours ago
-  tab open · yesterday
-chore/ingestion/example      ready to close
-  no tab · 4 days ago
-local-only                  create worktree
-  branch only · 5 days ago
-```
-
-- **Kind:** `tab open` (a worktree with a tab), `no tab` (a worktree without
-  one), or `branch only` (no worktree yet; Delete keeps branches, so they
-  linger here after their worktree is gone).
-- **Activity** is the newest of the worktree's checkouts and commits (its `HEAD`
-  reflog), edits to its uncommitted files, and program reports from its tabs.
-- **Next step**, most urgent first: `finish rebase` (or merge, cherry-pick,
-  revert, bisect, am), `Claude waiting` or `Pi failed` (a program in the
-  worktree's tab reported blocked or error), `push N` (ahead of its upstream,
-  or never published), `N changed` (uncommitted files), `Pi done`,
-  `ready to close`, `rebase N` (`main` has N commits the branch lacks),
-  `Claude working`, `locked`, or `missing directory`.
-- **Ready to close** means clean, with its upstream deleted or every commit
-  already in `main` by patch (`git cherry`), so squash merges count. Branches
-  compare with `main`'s upstream when it has one, else local `main`.
-- The primary checkout shows when the project was last fetched (the newest
-  `git fetch` from any worktree) when nothing is more urgent.
-
-Open only reads: it never fetches, and `git status` runs without optional
-locks, so not even the index is refreshed. Its Git reads run in parallel, a
-few rounds in all rather than one command after another. Return focuses the
-worktree's tab, reopens a closed worktree as one shell tab, or creates the
-worktree for a branch. Open checks the tabs again after you choose, so a tab opened meanwhile
-is focused rather than duplicated.
+Open, titled **Worktrees**, lists the project's worktrees, each with its
+branch and directory, then the local branches without one, newest commit
+first. A worktree whose directory is gone is marked `missing`. Open reads two
+Git lists and never fetches. Return focuses the worktree's tab, reopens a
+closed worktree as one shell tab, or creates the worktree for a branch. Open
+checks the tabs again after you choose, so a tab opened meanwhile is focused
+rather than duplicated.
 
 ### Delete
 
