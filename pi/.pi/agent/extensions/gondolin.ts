@@ -1,7 +1,8 @@
-/** Host Pi, VM-only model tools. Deliberate !/!! and review UI stay on the Mac. */
+/** Host Pi, VM-only model tools. Deliberate !/!! stay on the Mac. */
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   createBashToolDefinition,
   createReadToolDefinition,
@@ -13,6 +14,12 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { VmOutputs } from "./lib/vm-output.ts";
 import { getBlockedCommandMessage } from "./uv.ts";
+
+// The VM briefing added to every system prompt. {{workspace}} and {{cwd}} are
+// filled in for the session.
+const BRIEFING = fs
+  .readFileSync(fileURLToPath(new URL("./lib/gondolin-prompt.md", import.meta.url)), "utf8")
+  .trimEnd();
 
 const allowed = new Set(["read", "write", "edit", "bash", "codemode", "tool_search"]);
 const guestPath = (input: string) => input.replace(/^@?~(?=\/|$)/, "/home/agent");
@@ -49,7 +56,7 @@ export default function (pi: ExtensionAPI) {
       starting = (async () => {
         const directory =
           process.env.AGENT_VM_CONFIG ?? path.join(os.homedir(), ".config/gondolin");
-        const backend = await import(pathToFileURL(path.join(directory, "session.mjs")).href);
+        const backend = await import(pathToFileURL(path.join(directory, "session.ts")).href);
         outputs = new VmOutputs();
         try {
           const created = await backend.createSession({
@@ -189,7 +196,11 @@ export default function (pi: ExtensionAPI) {
     return {
       systemPrompt:
         event.systemPrompt +
-        `\n\nGondolin VM tool environment:\n- read/write/edit/bash (also nested/codemode calls) run only in Linux, never on the Mac. Use bash for rg/fd/find/ls and normal Git/network/package commands. Passwordless sudo is available for guest packages and system changes; root in the VM does not lift host protections.\n- Workspace: ${active.project.workspace}; initial cwd: ${cwd}. Paths are identical to host paths inside the mounted worktree. The common Git directory is also mounted for linked worktrees.\n- .pi/, .claude/, Git hooks, tracked agent configuration and the guest global Git config are read-only. Do not work around these protections. Repo .git/config remains writable; do not change core.hooksPath to bypass review.\n- Git identity is selected from the primary repository, with user.useConfigOnly=true and no fallback. Real credentials stay in the Mac Keychain; guest tokens are placeholders scoped to their API hosts. No SSH agent or host environment is forwarded. GitHub SSH URLs are rewritten to HTTPS.\n- Public internet is open; Mac/private-network services are blocked. No agent may invoke host services to bypass the VM.\n- pip, poetry and python -m pip/venv/py_compile are rejected; use uv, which is installed in the VM. uv sync/run/add/venv use .venv-vm; pass --python .venv-vm to uv pip. A Mac-built .venv cannot run here, so never modify or recreate it.\n- Bash overflow is readable at /pi-output/... and is read-only. Never use host temp paths. VM changes outside the worktree and per-project state are discarded on exit.\n- Pi docs: /pi/docs; examples: /pi/examples. Pi's sign-in and model requests stay on the host; there is no login inside the VM.\n- Brew, Stow, live npm installs, image builds, Keychain, host services, and GitHub settings are deliberate user operations. !/!! are user-only Mac shell commands, not an agent escape hatch.`,
+        "\n\n" +
+        BRIEFING.replaceAll("{{workspace}}", () => active.project.workspace).replaceAll(
+          "{{cwd}}",
+          () => cwd,
+        ),
     };
   });
   // No user_bash hook: the user's ! and !! intentionally keep host semantics.
