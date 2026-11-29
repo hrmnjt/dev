@@ -1,5 +1,6 @@
 // One deliberately narrow host service: fixed AppKit image read, no text, no paths.
 import http from "node:http";
+import type { AddressInfo } from "node:net";
 import { randomBytes } from "node:crypto";
 import { promisify } from "node:util";
 import { execFile } from "node:child_process";
@@ -60,11 +61,11 @@ export async function startClipboard(readImage = readClipboardImage) {
   });
   server.requestTimeout = 5000;
   server.headersTimeout = 5000;
-  await new Promise((resolve, reject) => {
+  await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", resolve);
   });
-  const port = server.address().port;
+  const { port } = server.address() as AddressInfo;
   return {
     port,
     route,

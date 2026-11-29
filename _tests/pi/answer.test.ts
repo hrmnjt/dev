@@ -26,11 +26,11 @@ initTheme("dark", false); // SDK UI primitives need a theme even in the isolated
 const { visibleWidth } = await jiti.import(tuiPath);
 const model = { provider: "fixture", id: "fixture-local" };
 const questions = [{ question: "First?", context: "Useful context" }, { question: "Second?" }];
-const response = (value = { questions }, stopReason = "stop") => ({
+const response = (value: any = { questions }, stopReason = "stop") => ({
   stopReason,
   content: [{ type: "text", text: JSON.stringify(value) }],
 });
-const runtime = (run = async () => response()) => ({
+const runtime = (run: (...args: any[]) => any = async () => response()) => ({
   streamSimple: (m, c, o) => ({ result: () => run(m, c, o) }),
 });
 const tui = () => ({
@@ -49,7 +49,7 @@ function fixture() {
   });
   const notices = [],
     messages = [];
-  const ctx = {
+  const ctx: Record<string, any> = {
     mode: "tui",
     hasUI: true,
     model,

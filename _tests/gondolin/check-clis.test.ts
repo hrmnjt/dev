@@ -4,13 +4,13 @@ import { test } from "node:test";
 import { verifyClis } from "../../gondolin/.config/gondolin/guest/check-clis.ts";
 const pins = JSON.parse(fs.readFileSync("gondolin/.config/gondolin/pins.json", "utf8"));
 function fixture() {
-  const f = {
+  const f: Record<string, any> = {
     calls: [],
     claude: pins.claude + " (Claude Code)",
     uv: `uv ${pins.uv} (fixture 2026-11-17)`,
     versions: { "@anthropic-ai/claude-code": pins.claude, playwright: pins.playwright },
   };
-  const deps = {
+  const deps: any = {
     readFile: file => {
       const pkg = file.slice("/usr/local/lib/node_modules/".length, -"/package.json".length);
       assert.ok(Object.hasOwn(f.versions, pkg), "Only synthetic package metadata may be read");
@@ -47,7 +47,7 @@ test("CLI failure reports command, status, stdout and stderr instead of a silent
   });
   assert.throws(
     () => verifyClis(pins, deps),
-    error =>
+    (error: Error) =>
       ["claude --version failed (7)", "partial output", "native executable failed"].every(text =>
         error.message.includes(text),
       ),

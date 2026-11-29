@@ -145,7 +145,7 @@ llm start
 #### Checking repository and host health
 
 ```bash
-just check             # formatting and syntax of the tracked files
+just check             # formatting, types and syntax of the tracked files
 just fmt               # format TypeScript, JavaScript, JSON and Lua in place
 just test              # every test suite
 just doctor            # inspect the deployed Mac setup

@@ -150,8 +150,8 @@ export function globalGitConfig(identity) {
 
 // No host environment spread: no SSH agent, auth, Git identity overrides, proxy,
 // startup injection, or CLI integration sockets cross into the guest.
-export function guestEnv(secretEnv = {}, terminal = process.env) {
-  const env = {
+export function guestEnv(secretEnv: Record<string, string> = {}, terminal = process.env) {
+  const env: Record<string, string> = {
     HOME,
     USER: "agent",
     LOGNAME: "agent",

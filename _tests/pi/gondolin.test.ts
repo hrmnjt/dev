@@ -22,7 +22,14 @@ process.on("exit", () => {
 });
 
 function fixture() {
-  const f = { starts: 0, closes: 0, calls: [], files: new Map(), shutdown: false, notices: [] };
+  const f: Record<string, any> = {
+    starts: 0,
+    closes: 0,
+    calls: [],
+    files: new Map(),
+    shutdown: false,
+    notices: [],
+  };
   globalThis.__gondolinFixture = f;
   const hooks = new Map(),
     tools = new Map(),
@@ -94,8 +101,8 @@ test("VM registration is side-effect free, startup is singleflight and all direc
 });
 
 test("shutdown during startup aborts initialization and closes a late VM exactly once", async () => {
-  const gate = Promise.withResolvers(),
-    entered = Promise.withResolvers(),
+  const gate = Promise.withResolvers<void>(),
+    entered = Promise.withResolvers<{ signal: AbortSignal }>(),
     f = fixture();
   f.state.startGate = gate.promise;
   f.state.startEntered = entered;

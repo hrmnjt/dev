@@ -20,8 +20,9 @@ export function keychainValue(name) {
     );
   }
 }
+export type Secret = { value: string; hosts: string[]; prefix: string };
 export function secretDefinitions(agent, lookup = keychainValue) {
-  const definitions = {};
+  const definitions: Record<string, Secret> = {};
   const add = (name, variable, prefix, hosts) => {
     const value = lookup(name);
     if (!value.startsWith(prefix))

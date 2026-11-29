@@ -1,0 +1,23 @@
+{
+  "compilerOptions": {
+    "target": "es2024",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "skipLibCheck": true,
+    "strict": false,
+    "types": ["node"],
+    "typeRoots": ["_tests/.deps/tools/node_modules/@types"],
+    "paths": {
+      "@earendil-works/pi-coding-agent": [
+        "./_tests/.deps/pi/node_modules/@earendil-works/pi-coding-agent"
+      ],
+      "@earendil-works/pi-tui": ["./_tests/.deps/pi/node_modules/@earendil-works/pi-tui"],
+      "@earendil-works/gondolin": ["./_tests/.deps/gondolin/node_modules/@earendil-works/gondolin"]
+    }
+  },
+  "include": ["_scripts", "_tests", "gondolin", "ivanti", "llama", "pi"],
+  "exclude": ["_tests/.deps", "**/node_modules"]
+}
