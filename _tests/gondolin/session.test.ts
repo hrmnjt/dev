@@ -257,6 +257,13 @@ test("Claude's served settings follow `just theme` at launch; the tracked file s
     "custom:gruvbox-dark-hard",
     "tracked file untouched",
   );
+  assert.equal(
+    await nord.read("/claude/CLAUDE.md"),
+    fs.readFileSync("claude/.claude/CLAUDE.md", "utf8").trimEnd() +
+      "\n" +
+      fs.readFileSync("gondolin/.config/gondolin/claude-vm.md", "utf8"),
+    "the Mac's instructions, then the VM-only ones",
+  );
 });
 
 test("guest clock follows the Mac from boot and, for Claude, through Mac sleep", async t => {

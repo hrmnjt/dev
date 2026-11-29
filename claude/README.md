@@ -11,7 +11,9 @@ Stow deploys `claude/.config/agent-vm/claude/` to
 so the Mac CLI cannot inherit this VM policy.
 
 The shared launcher copies only tracked settings, instructions and theme bytes
-into a read-only guest provider. No Mac Claude credentials, plugins, hooks,
+into a read-only guest provider. The instructions are the Mac's
+`claude/.claude/CLAUDE.md` followed by the VM-only lines in
+`gondolin/.config/gondolin/claude-vm.md`. No Mac Claude credentials, plugins, hooks,
 sessions or configuration directory are mounted.
 
 - Runs as UID 1000 with `--dangerously-skip-permissions`.
