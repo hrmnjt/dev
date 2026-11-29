@@ -162,7 +162,19 @@ export async function createSession(options, dependencies = {}) {
       )
         settings.theme = "custom:nord";
       await put("/claude/settings.json", JSON.stringify(settings, null, 2) + "\n");
-      await put("/claude/CLAUDE.md", fs.readFileSync(path.join(source, "CLAUDE.md")));
+      // One set of personal instructions: the Mac's file, then what only
+      // applies inside a VM.
+      const personal = [
+        path.join(checkout, "claude/.claude/CLAUDE.md"),
+        path.join(os.homedir(), ".claude/CLAUDE.md"),
+      ].find(file => fs.existsSync(file));
+      if (!personal) throw new Error("Claude's CLAUDE.md is missing; run just stowall on the Mac.");
+      await put(
+        "/claude/CLAUDE.md",
+        fs.readFileSync(personal, "utf8").trimEnd() +
+          "\n" +
+          fs.readFileSync(path.join(CONFIG_DIR, "claude-vm.md"), "utf8"),
+      );
       for (const theme of fs
         .readdirSync(path.join(source, "themes"))
         .filter(f => f.endsWith(".json")))
