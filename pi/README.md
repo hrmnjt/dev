@@ -35,6 +35,7 @@ Unsupported tools (including host `powershell`, `grep`, `find`, `ls` and MCP
 operations) are blocked; use guest Bash's `rg`, `find` and `ls`. The
 [uv guard](#uv-guard--extensionsuvts) rejects pip/poetry commands before they
 reach the VM; the image includes pinned `uv`.
+The briefing it adds to every system prompt is `extensions/lib/gondolin-prompt.md`.
 
 One VM starts per session and closes on shutdown/reload/replacement. The
 whole worktree and common Git directory retain their host paths. See the
@@ -100,17 +101,13 @@ changes cannot submit stale results. No model fallback.
 
 ```text
 /review-summary [base]
-/review-summary complete [base]
-/review-summary reset [base]
 /review-summary help
 ```
 
-Creates a pinned Git-range/rubric review kickoff, default base `main`. Requests
-and explicit completions are reconstructed from the active session branch,
-scoped to worktree, branch, base and history. Failed/incomplete reviews do not
-advance a checkpoint. After a successful final response, explicitly `complete`;
-it records only the requested HEAD, never newer commits. Repeating completion is
-informational. Reset/history rewrites/scope changes require a full review.
+Sends a review kickoff for the pinned range from the merge base to `HEAD`,
+default base `main`: the commits, changed files and diff stat, followed by the
+rubric in `extensions/lib/review-rubric.md`. Edit that file to change what a
+review checks and how its report reads; it is read on every run.
 
 ### uv guard — `extensions/uv.ts`
 
