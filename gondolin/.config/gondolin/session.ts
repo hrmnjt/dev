@@ -178,19 +178,27 @@ export async function createSession(options, dependencies: Dependencies = {}) {
       )
         settings.theme = "custom:nord";
       await put("/claude/settings.json", JSON.stringify(settings, null, 2) + "\n");
+      // The Mac's own Claude files: the checkout's copy, else the one Stow linked.
+      const personal = (name: string) =>
+        [
+          path.join(checkout, "claude/.claude", name),
+          path.join(os.homedir(), ".claude", name),
+        ].find(file => fs.existsSync(file));
       // One set of personal instructions: the Mac's file, then what only
       // applies inside a VM.
-      const personal = [
-        path.join(checkout, "claude/.claude/CLAUDE.md"),
-        path.join(os.homedir(), ".claude/CLAUDE.md"),
-      ].find(file => fs.existsSync(file));
-      if (!personal) throw new Error("Claude's CLAUDE.md is missing; run just stowall on the Mac.");
+      const instructions = personal("CLAUDE.md");
+      if (!instructions)
+        throw new Error("Claude's CLAUDE.md is missing; run just stowall on the Mac.");
       await put(
         "/claude/CLAUDE.md",
-        fs.readFileSync(personal, "utf8").trimEnd() +
+        fs.readFileSync(instructions, "utf8").trimEnd() +
           "\n" +
           fs.readFileSync(path.join(CONFIG_DIR, "claude-vm.md"), "utf8"),
       );
+      // The status line's script, which the guest's Node runs. Without it the
+      // line is blank; that must not stop a session.
+      const statusLine = personal("statusline.ts");
+      if (statusLine) await put("/claude/statusline.ts", fs.readFileSync(statusLine));
       for (const theme of fs
         .readdirSync(path.join(source, "themes"))
         .filter(f => f.endsWith(".json")))

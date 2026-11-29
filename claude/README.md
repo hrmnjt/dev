@@ -10,16 +10,17 @@ Stow deploys `claude/.config/agent-vm/claude/` to
 `~/.config/agent-vm/claude/`. Bypass settings never reach the host's `~/.claude`,
 so the Mac CLI cannot inherit this VM policy.
 
-The shared launcher copies only tracked settings, instructions and theme bytes
-into a read-only guest provider. The instructions are the Mac's
-`claude/.claude/CLAUDE.md` followed by the VM-only lines in
-`gondolin/.config/gondolin/claude-vm.md`. No Mac Claude credentials, plugins, hooks,
-sessions or configuration directory are mounted.
+The shared launcher copies only tracked settings, instructions, the status line
+script and theme bytes into a read-only guest provider. The script is the Mac's
+`claude/.claude/statusline.ts`; the instructions are its `CLAUDE.md` followed by
+the VM-only lines in `gondolin/.config/gondolin/claude-vm.md`. No Mac Claude
+credentials, plugins, hooks, sessions or configuration directory are mounted.
 
 - Runs as UID 1000 with `--dangerously-skip-permissions`.
 - Permission mode `bypassPermissions`; nested Claude Bash sandboxing is off
   because Gondolin is the boundary.
 - Opus and the saved `claude-opus-5-5/xhigh` preference are retained.
+- Status line: `model | effort | folder | branch | ctx N%`, run by the guest's Node.
 - The theme follows `just theme` at launch ([Themes](../THEMES.md)): the tracked
   settings name Gruvbox Dark Hard, and the launcher serves `custom:nord` instead
   when Nord is selected. Managed settings fix it, so `/theme` can't change it;
@@ -27,17 +28,15 @@ sessions or configuration directory are mounted.
 - No Claude Git attribution. Remote Control and its push
   notifications need a full-scope `/login` token; `setup-token` tokens are
   inference-only, so they are not configured. Use Claude Code on the web instead.
-- Per-project state is seeded past first-run onboarding, and
-  `skipDangerousModePermissionPrompt` skips the bypass-mode confirmation.
-  Claude's folder-trust dialog still appears once per new worktree path.
+- First-run onboarding and the bypass-mode confirmation are skipped. Claude's
+  folder-trust dialog still appears once per new worktree path.
 - Claude's built-in `--worktree` writes under `.claude/worktrees/`, which is
   read-only in the VM; create worktrees with the Rex shortcuts instead.
 - Auto-updates disabled; upgrades mean pin bumps, an image rebuild and a host check.
 - No host command hooks. Native OSC 7501 goes directly through the
   PTY to Rex; no host RPC/socket access is given to the guest.
-- Global settings/instructions/themes are read-only. Runtime history and memory
-  live in a separate per-primary-project `claude-state` directory, shared across
-  that project's worktrees. Workspace `.claude` trees remain read-only.
+- Global settings, instructions and themes are read-only, and so are workspace
+  `.claude` trees. History and memory live in `claude-state`; see [Use](#use).
 
 ## Use
 
@@ -82,15 +81,15 @@ Mac-built binaries such as `.venv`.
 ## Mac CLI
 
 Homebrew still installs the Mac CLI (`claude-code`) and the desktop app
-(`claude`). Stow deploys `claude/.claude/` to `~/.claude/` for that CLI only; the
-VM never reads it. Typed `claude` goes to the VM, so start the Mac CLI by path:
+(`claude`). Stow deploys `claude/.claude/` to `~/.claude/` for that CLI; the VM
+gets only the two files above. Typed `claude` runs the VM, so use the path:
 
 ```bash
 /opt/homebrew/bin/claude
 /opt/homebrew/bin/claude doctor
 ```
 
-- Opus, with saved `xhigh` effort for `claude-opus-5-5`.
+- Opus, with saved `xhigh` effort for `claude-opus-5-5`, and the VM's status line.
 - Auto permission mode by default (`permissions.defaultMode: "auto"`), using
   Claude Code's classifier for approval decisions rather than bypassing checks.
 - Native Gruvbox Dark Hard, even after `just theme nord`; Ghostty owns the
