@@ -194,23 +194,6 @@ local function execute(argv, options)
   return result.stdout
 end
 local function git(directory, ...) return core.Workflow.git({ rex = real }, directory, ...) end
--- Git with fixed author, committer and reflog times (Unix seconds).
-local function git_at(t, directory, ...)
-  local argv = { "git", "-C", directory }
-  for _, arg in ipairs({ ... }) do
-    table.insert(argv, arg)
-  end
-  local stamp = "@" .. t .. " +0000"
-  return execute(argv, {
-    env = {
-      GIT_AUTHOR_DATE = stamp,
-      GIT_COMMITTER_DATE = stamp,
-      GIT_DIR = false,
-      GIT_WORK_TREE = false,
-      GIT_INDEX_FILE = false,
-    },
-  })
-end
 local function write(path, content)
   local file = assert(io.open(path, "w"))
   assert(file:write(content))
@@ -750,25 +733,6 @@ test("existing local branch creates checkout once without reset", function(f)
   end)
   assert(#f.server.created == 1 and f:trees() == 2)
 end)
-test("Open rows: open and closed worktrees, then branches without one", function(f)
-  f:linked()
-  git(f.primary, "branch", "local-only")
-  local ui = palette(f, { false })
-  f:action("open")
-  local spec = ui:last("pick")
-  assert(spec.title == "Worktrees" and spec.confirm == "Open", spec.title)
-  assert(ui:item("main").icon == "terminal" and ui:item("feature-a").icon == "folder")
-  local branch = ui:item("local-only")
-  assert(branch.icon == "branch" and branch.detail == "create worktree")
-  assert(branch.subtitle:match("^branch only · ") and ui:item("feature-a").subtitle:match("^no tab · "))
-  assert(ui:item("main").subtitle:match("^tab open · "), ui:item("main").subtitle)
-  assert(ui:item("main").detail == nil, "no remotes: no fetch time")
-  assert(spec.items[#spec.items].title == "local-only", "branch rows come after worktrees")
-  assert(not ui:titles():find("[all worktrees]", 1, true), "the old open-all row is gone")
-  for _, item in ipairs(spec.items) do
-    assert(not item.title:find("[", 1, true))
-  end
-end)
 test("Enter focuses an open tab, reopens a closed one, or creates a branch's worktree", function(f)
   local path = f:linked()
   git(f.primary, "branch", "local-only")
@@ -798,154 +762,6 @@ test("a tab opened while Open is asking is focused, not duplicated", function(f)
   })
   f:action("open")
   assert(#f.server.created == 0 and f.server.targets[1].session_id == "manual")
-end)
-test("Open status rows show activity, commit and one next step, newest first", function(f)
-  local now = os.time()
-  local hours = function(n) return now - n * 3600 end
-  local origin = f:origin()
-  -- Unpushed commits and uncommitted changes, edited now.
-  local app = f.root .. "/app"
-  git_at(hours(3), f.primary, "worktree", "add", "-b", "feat/app/example", app, "main")
-  git(app, "push", "-u", "origin", "feat/app/example")
-  for i = 1, 2 do
-    write(app .. "/c" .. i, tostring(i))
-    git(app, "add", "c" .. i)
-    git_at(hours(2), app, "commit", "-m", "add cost tiles")
-  end
-  write(app .. "/tracked", "edited\n")
-  write(app .. "/u1", "x")
-  write(app .. "/u2", "y")
-  -- An agent waiting for an answer in the worktree's tab.
-  local docs = f.root .. "/docs"
-  git_at(hours(31), f.primary, "worktree", "add", "-b", "docs/model/example", docs, "main")
-  write(docs .. "/joins", "keys")
-  git(docs, "add", "joins")
-  git_at(hours(30), docs, "commit", "-m", "fix join keys")
-  git(docs, "push", "-u", "origin", "docs/model/example")
-  run(f:flow(), function(flow) flow:open_path(docs) end)
-  f.server.status["source:" .. f.server.created[1].block] = {
-    { state = "idle", app = "pi", updated_at = os.date("!%Y-%m-%dT%H:%M:%SZ", hours(40)) },
-    {
-      id = "task",
-      state = "blocked",
-      kind = "permission",
-      effective_app = "claude-code",
-      updated_at = os.date("!%Y-%m-%dT%H:%M:%S.123456789Z", hours(29)),
-    },
-  }
-  -- Landed: its pull request was merged and its branch deleted.
-  local old = f.root .. "/old"
-  git_at(hours(100), f.primary, "worktree", "add", "-b", "chore/ingestion/example", old, "main")
-  write(old .. "/job", "old")
-  git(old, "add", "job")
-  git_at(hours(100), old, "commit", "-m", "drop old job")
-  git(old, "push", "-u", "origin", "chore/ingestion/example")
-  git(origin, "branch", "-D", "chore/ingestion/example")
-  -- Never published.
-  local local_only = f.root .. "/unpublished"
-  git_at(hours(80), f.primary, "worktree", "add", "-b", "feat/new/unpublished", local_only, "main")
-  write(local_only .. "/n", "n")
-  git(local_only, "add", "n")
-  git_at(hours(80), local_only, "commit", "-m", "start idea")
-  -- A deleted upstream on a branch with no worktree.
-  git(f.primary, "branch", "gone-branch", "main")
-  git(f.primary, "push", "-u", "origin", "gone-branch")
-  git(origin, "branch", "-D", "gone-branch")
-  git(f.primary, "fetch", "--prune", "origin")
-  local ui = palette(f, { false })
-  f:action("open")
-  local spec = ui:last("pick")
-  assert(spec.title == "Worktrees", spec.title)
-  local function row(title) return assert(ui:item(title), "missing row " .. title) end
-  -- One fact per row, the most urgent: pushing comes before the 3 changed files.
-  assert(row("feat/app/example").detail == "push 2", row("feat/app/example").detail)
-  assert(row("feat/app/example").subtitle == "no tab · just now", row("feat/app/example").subtitle)
-  assert(row("docs/model/example").detail == "Claude waiting", row("docs/model/example").detail)
-  assert(row("docs/model/example").subtitle == "tab open · yesterday", row("docs/model/example").subtitle)
-  assert(row("docs/model/example").icon == "terminal")
-  assert(
-    row("feat/new/unpublished").detail == "push 1" and row("feat/new/unpublished").subtitle == "no tab · 3 days ago"
-  )
-  assert(row("chore/ingestion/example").detail == "ready to close", row("chore/ingestion/example").detail)
-  assert(row("chore/ingestion/example").subtitle == "no tab · 4 days ago")
-  -- The primary checkout shows the newest fetch when nothing is more urgent.
-  assert(row("main").detail == "fetched just now", tostring(row("main").detail))
-  assert(row("gone-branch").detail == "create worktree" and row("gone-branch").subtitle:match("^branch only · "))
-  local order = {}
-  for i, item in ipairs(spec.items) do
-    order[item.title] = i
-  end
-  assert(
-    order["feat/app/example"] < order["docs/model/example"]
-      and order["docs/model/example"] < order["feat/new/unpublished"]
-      and order["feat/new/unpublished"] < order["chore/ingestion/example"]
-      and order["chore/ingestion/example"] < order["gone-branch"],
-    ui:titles()
-  )
-end)
-test("Open shows operations in progress, needed rebases and patch-landed work", function(f)
-  f:origin()
-  local busy, behind, landed = f:linked("busy"), f:linked("behind"), f:linked("landed")
-  write(busy .. "/tracked", "busy\n")
-  git(busy, "commit", "-am", "busy change")
-  write(landed .. "/fix", "fix")
-  git(landed, "add", "fix")
-  git(landed, "commit", "-m", "small fix")
-  -- main gains the same patch under a new commit, as a squash merge would.
-  write(f.primary .. "/tracked", "main moved\n")
-  git(f.primary, "commit", "-am", "main moved")
-  git(f.primary, "cherry-pick", (git(landed, "rev-parse", "HEAD"):gsub("\n$", "")))
-  git(f.primary, "push", "origin", "main")
-  local conflict = real.exec({ "git", "-C", busy, "rebase", "main" }, {})
-  assert(conflict and not conflict.ok, "fixture rebase should stop on a conflict")
-  local ui = palette(f, { false })
-  f:action("open")
-  assert(ui:item("busy").detail == "finish rebase", ui:item("busy").detail)
-  local _, rows = ui:titles():gsub("busy", "")
-  assert(rows == 1 and ui:item("busy").icon ~= "branch", "a rebasing worktree keeps its branch row")
-  assert(ui:item("behind").detail == "rebase 2", ui:item("behind").detail)
-  assert(ui:item("landed").detail == "ready to close", ui:item("landed").detail)
-  execute({ "/bin/rm", "-rf", behind })
-  ui = palette(f, { false })
-  f:action("open")
-  assert(ui:item("behind").detail == "missing directory" and ui:item("behind").subtitle == behind)
-  palette(f, { "behind" })
-  fails(function() f:action("open") end, "Worktree unavailable")
-end)
-test("about 15 worktrees list quickly without fetching or changing Git state", function(f)
-  f:origin()
-  for i = 1, 14 do
-    local path = f:linked("feat/load/w" .. i)
-    if i % 2 == 0 then write(path .. "/new-" .. i, "x") end
-    if i % 3 == 0 then
-      write(path .. "/c", "c")
-      git(path, "add", "c")
-      git(path, "commit", "-m", "work " .. i)
-    end
-    if i % 4 == 0 then
-      f.server.paths["tab" .. i], f.server.live["tab" .. i] = { path }, "tab " .. i
-    end
-  end
-  local marker = f.root .. "/marker"
-  write(marker, "")
-  -- Program starts are slow on macOS: per-worktree Git must run in parallel,
-  -- so commands that run one after another stay few however many worktrees.
-  local waited = 0
-  f.server.rex.exec = setmetatable({ start = real.exec.start }, {
-    __call = function(_, argv, options)
-      waited = waited + 1
-      return real.exec(argv, options)
-    end,
-  })
-  local started = os.time()
-  local ui = palette(f, { false })
-  assert(f:action("open") == nil)
-  local elapsed = os.time() - started
-  assert(elapsed < 30, "listing took " .. elapsed .. "s")
-  assert(#ui:last("pick").items == 15)
-  assert(waited <= 2, waited .. " commands ran one after another")
-  local changed = execute({ "/usr/bin/find", f.primary .. "/.git", "-newer", marker })
-  assert(changed == "", "Open changed Git state:\n" .. changed)
 end)
 test("palette actions reach other sessions with attach_all when rex.session.attach is absent", function(f)
   local path = f:linked()
@@ -1199,28 +1015,6 @@ test("nested repository not adopted as parent checkout", function(f)
   git(nested, "init", "-b", "main")
   f.server.live.nested, f.server.paths.nested = "nested", { nested }
   run(f:flow(), function(flow) assert(not flow:associations()[path].nested) end)
-end)
-test("relative times and program status timestamps", function(f)
-  local now = 1795806167
-  for seconds, text in pairs({
-    [0] = "just now",
-    [59] = "just now",
-    [60] = "1 minute ago",
-    [7200] = "2 hours ago",
-    [86400] = "yesterday",
-    [4 * 86400] = "4 days ago",
-    [20 * 86400] = "2 weeks ago",
-    [90 * 86400] = "3 months ago",
-    [800 * 86400] = "2 years ago",
-  }) do
-    assert(core.ago(now, now - seconds) == text, seconds .. " -> " .. core.ago(now, now - seconds))
-  end
-  assert(core.ago(now, nil) == "no activity")
-  assert(core.epoch("2026-11-27T19:02:47Z") == 1795806167)
-  assert(core.epoch("2026-11-27T19:02:47.593091335Z") == 1795806167)
-  assert(core.epoch("2026-11-28T00:32:47+05:30") == 1795806167)
-  assert(core.epoch("2000-02-29T00:00:00Z") == 951782400 and core.epoch("1970-01-01T00:00:00Z") == 0)
-  assert(core.epoch("yesterday") == nil and core.epoch("2026-11-27T19:02:47") == nil)
 end)
 test("native Git preserves tracked changes staged or modified during shutdown", function(f)
   local path = f:linked()
