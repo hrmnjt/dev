@@ -2,23 +2,39 @@
  * Review Summary - PR review kickoff with a rubric
  *
  * Usage:
- *   /review-summary              compare current branch against main
- *   /review-summary develop      compare current branch against develop
+ *   /review-summary                   data rubric, against main
+ *   /review-summary general           general rubric, against main
+ *   /review-summary develop           data rubric, against develop
+ *   /review-summary general develop   both, in either order
  *
  * The command sends a structured prompt to pi with commit/file/diff-stat
- * context and the rubric in lib/review-rubric.md. The model then uses tools to
+ * context and one rubric from lib/rubrics/. The model then uses tools to
  * inspect the code and returns a concise summary, findings, and reviewer
  * callouts.
  *
- * To change what a review checks or how its report reads, edit the rubric
- * file. It is read on every run, so no reload is needed.
+ * A rubric is a Markdown file in lib/rubrics/, and its file name is what you
+ * type. To change what a review checks or how its report reads, edit that
+ * file; to add a rubric, add a file. The folder is read on every run, so no
+ * reload is needed. For a base branch named like a rubric, write
+ * heads/<name>.
  */
 
 import fs from "node:fs";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
-const RUBRIC = fileURLToPath(new URL("./lib/review-rubric.md", import.meta.url));
+const RUBRICS = fileURLToPath(new URL("./lib/rubrics/", import.meta.url));
+// The rubric used when none is named.
+const DEFAULT_RUBRIC = "data";
+
+function rubricNames(): string[] {
+  return fs
+    .readdirSync(RUBRICS)
+    .filter(file => file.endsWith(".md"))
+    .map(file => file.slice(0, -".md".length))
+    .sort();
+}
 
 function notifyError(ctx: ExtensionContext, message: string): void {
   ctx.ui.notify(message, "error");
@@ -51,7 +67,11 @@ export default function (pi: ExtensionAPI) {
     return null;
   }
 
-  async function runReviewSummary(baseBranch: string, ctx: ExtensionContext): Promise<void> {
+  async function runReviewSummary(
+    baseBranch: string,
+    rubric: string,
+    ctx: ExtensionContext,
+  ): Promise<void> {
     if (!ctx.isIdle())
       throw new Error("Wait for the current turn to finish before starting a review.");
     if (!(await gitOk(["rev-parse", "--git-dir"], ctx))) {
@@ -112,7 +132,7 @@ export default function (pi: ExtensionAPI) {
     const diffStat = await git(["diff", "--stat", range], ctx);
 
     const message = `📋 **PR Review** — \`${currentBranch}\` → \`${resolvedBase}\`
-Base: \`${resolvedBase}\` · Merge-base: \`${mergeBase.substring(0, 8)}\` · ${commitCount} commit(s)
+Base: \`${resolvedBase}\` · Merge-base: \`${mergeBase.substring(0, 8)}\` · ${commitCount} commit(s) · Rubric: \`${rubric}\`
 
 Review the pinned range \`${range}\`, not a later moving HEAD.
 
@@ -133,28 +153,35 @@ ${diffStat || "(no changes)"}
 
 ---
 
-${fs.readFileSync(RUBRIC, "utf8").trimEnd()}`;
+${fs.readFileSync(path.join(RUBRICS, `${rubric}.md`), "utf8").trimEnd()}`;
 
     if (!ctx.isIdle()) throw new Error("A turn started during review setup; rerun the command.");
     pi.sendUserMessage(message);
   }
 
   pi.registerCommand("review-summary", {
-    description: "PR review summary with rubric and model-driven code inspection",
+    description: "PR review with a rubric and model-driven code inspection: [rubric] [base]",
     handler: async (args, ctx) => {
-      const parts = args.trim().split(/\s+/).filter(Boolean);
-      if (parts[0] === "help") {
-        ctx.ui.notify(
-          "/review-summary [base] reviews this branch against base (default: main).",
-          "info",
-        );
-        return;
-      }
-      const base = parts[0] || "main";
       try {
-        if (parts.length > 1 || base.startsWith("-"))
-          throw new Error("Expected one base branch/ref; see /review-summary help.");
-        await runReviewSummary(base, ctx);
+        const names = rubricNames();
+        const words = args.trim().split(/\s+/).filter(Boolean);
+        if (words[0] === "help") {
+          ctx.ui.notify(
+            `/review-summary [rubric] [base] reviews this branch against base (default: main) with a rubric (default: ${DEFAULT_RUBRIC}). Rubrics: ${names.join(", ")}.`,
+            "info",
+          );
+          return;
+        }
+        // A word that names a rubric picks it; any other word is the base.
+        const rubrics = words.filter(word => names.includes(word));
+        const bases = words.filter(word => !names.includes(word));
+        if (rubrics.length > 1 || bases.length > 1 || bases[0]?.startsWith("-"))
+          throw new Error(
+            "Expected at most one rubric and one base branch/ref; see /review-summary help.",
+          );
+        const rubric = rubrics[0] ?? DEFAULT_RUBRIC;
+        if (!names.includes(rubric)) throw new Error(`No rubric named "${rubric}" in ${RUBRICS}`);
+        await runReviewSummary(bases[0] ?? "main", rubric, ctx);
       } catch (error) {
         notifyError(ctx, error instanceof Error ? error.message : String(error));
       }
