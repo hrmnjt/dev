@@ -41,5 +41,9 @@
     }
   },
   "theme": "custom:gruvbox-dark-hard",
-  "agentPushNotifEnabled": true
+  "agentPushNotifEnabled": true,
+  "statusLine": {
+    "type": "command",
+    "command": "node ~/.claude/statusline.ts"
+  }
 }

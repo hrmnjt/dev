@@ -24,5 +24,9 @@
       "effortLevel": "xhigh"
     }
   },
-  "theme": "custom:gruvbox-dark-hard"
+  "theme": "custom:gruvbox-dark-hard",
+  "statusLine": {
+    "type": "command",
+    "command": "node /etc/agent-config/claude/statusline.ts"
+  }
 }
