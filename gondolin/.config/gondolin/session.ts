@@ -155,7 +155,7 @@ export async function createSession(options, dependencies: Dependencies = {}) {
       mounts[HOME] = real(state);
       mounts[HOME + "/.pi"] = new ReadonlyProvider(new MemoryProvider());
       mounts[HOME + "/.claude"] = new ReadonlyProvider(new MemoryProvider());
-      await put("/gitconfig", globalGitConfig(project.identity));
+      await put("/gitconfig", globalGitConfig(project.identity, project.gitSettings));
       const checkout = path.resolve(CONFIG_DIR, "../../..");
       // Host Git's global excludes keep editor and agent scratch files out of guest commits.
       const ignore = [

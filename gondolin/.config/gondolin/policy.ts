@@ -84,14 +84,10 @@ export function projectInfo(cwd, home = os.homedir()) {
       "Refusing mounts that expose the host home; repair/select a dedicated project on the Mac.",
     );
   const primary = common ?? workspace;
-  const rules = [
-    [path.join(home, "code/work"), "config.work"],
-    [path.join(home, "code/github.com/hrmnjt"), "config.personal"],
-  ];
-  const selected = rules.find(([root]) => inside(root, primary));
+  const gitSettings = hostGitSettings(home);
+  const file = identityFile(gitSettings, primary, home);
   let identity = null;
-  if (selected) {
-    const file = path.join(home, ".config/git", selected[1]);
+  if (file) {
     try {
       const field = key =>
         execFileSync("git", ["config", "--file", file, "--get", key], {
@@ -114,29 +110,85 @@ export function projectInfo(cwd, home = os.homedir()) {
     common,
     primary,
     identity,
+    gitSettings,
     key: createHash("sha256").update(primary).digest("hex").slice(0, 24),
   };
 }
 
-// Mirrors the tracked host Git settings (git/.config/git/config) except includes,
-// helpers and identity files; the session serves the excludes file read-only.
-export function globalGitConfig(identity) {
-  const escaped = text => JSON.stringify(text);
-  return `[user]\n\tuseConfigOnly = true\n${identity ? `\tname = ${escaped(identity.name)}\n\temail = ${escaped(identity.email)}\n` : ""}
-[core]
+type Setting = [key: string, value: string | undefined];
+// The Mac's Git config (git/.config/git/config, deployed by Stow) as settings
+// in file order. Without the file there is no identity anywhere, and the
+// guest's Git keeps its own defaults.
+function hostGitSettings(home: string): Setting[] {
+  const file = path.join(home, ".config/git/config");
+  if (!fs.existsSync(file)) return [];
+  let listed: string;
+  try {
+    listed = execFileSync("git", ["config", "--file", file, "--list", "-z"], {
+      env: gitEnv(),
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+  } catch {
+    throw new Error(`Cannot read ${file}; repair it on the Mac (no fallback identity).`);
+  }
+  return listed
+    .split("\0")
+    .filter(Boolean)
+    .map((entry): Setting => {
+      const at = entry.indexOf("\n");
+      return at < 0 ? [entry, undefined] : [entry.slice(0, at), entry.slice(at + 1)];
+    });
+}
+// The file that holds a repository's identity, by the Mac's own rule: each
+// `includeIf "gitdir:<directory>/"` names the file for the repositories under
+// that directory. As in Git the last match wins, and no match means no
+// identity. A condition this cannot apply stops the session; skipping it
+// could select the wrong identity.
+function identityFile(settings: Setting[], primary: string, home: string): string | null {
+  const expand = (file: string) =>
+    file.startsWith("~/")
+      ? path.join(home, file.slice(2))
+      : path.resolve(home, ".config/git", file);
+  let selected: string | null = null;
+  for (const [key, value] of settings) {
+    const condition = /^includeif\.(.*)\.path$/.exec(key)?.[1];
+    if (condition === undefined) continue;
+    const directory = /^gitdir:((?:~\/|\/)[^*?[\\]*)\/$/.exec(condition)?.[1];
+    if (!directory || !value)
+      throw new Error(
+        `Cannot apply includeIf "${condition}" from the Mac's Git config; write it as gitdir:<directory>/ (no fallback identity).`,
+      );
+    if (inside(expand(directory), primary)) selected = expand(value);
+  }
+  return selected;
+}
+
+// What never crosses from the Mac's Git config: what selects the identity, and
+// what the guest sets for itself below. A setting that needs something only
+// the Mac has belongs here too.
+const GUEST_OWNED = /^(include|includeif|user|credential|url|safe)\.|^core\.excludesfile$/;
+const quoted = (text: string) =>
+  `"${text.replace(/[\\"]/g, "\\$&").replace(/\n/g, "\\n").replace(/\t/g, "\\t")}"`;
+// One setting in Git's config syntax.
+function configEntry([key, value]: Setting): string {
+  const first = key.indexOf("."),
+    last = key.lastIndexOf(".");
+  const subsection = first === last ? "" : " " + quoted(key.slice(first + 1, last));
+  const assigned = value === undefined ? "" : " = " + quoted(value);
+  return `[${key.slice(0, first)}${subsection}]\n\t${key.slice(last + 1)}${assigned}\n`;
+}
+// The guest's global Git config: the Mac's settings, then what the guest owns,
+// which wins. The session serves the excludes file read-only.
+export function globalGitConfig(identity, settings: Setting[] = []) {
+  const carried = settings.filter(([key]) => !GUEST_OWNED.test(key)).map(configEntry);
+  const user = identity
+    ? configEntry(["user.name", identity.name]) + configEntry(["user.email", identity.email])
+    : "";
+  return `${carried.join("")}[user]
+\tuseConfigOnly = true
+${user}[core]
 \texcludesFile = /etc/agent-config/gitignore
-[init]
-\tdefaultBranch = main
-[pull]
-\tff = only
-[fetch]
-\tprune = true
-[branch]
-\tsort = -committerdate
-[rerere]
-\tenabled = true
-[merge]
-\tconflictStyle = zdiff3
 [safe]
 \tdirectory = *
 [url "https://github.com/"]

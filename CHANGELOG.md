@@ -4,6 +4,13 @@ Workflow changes worth remembering, newest first. Older implementation details,
 test transcripts and intermediate fixes live in `git log`; entries through
 [1.0.0] remain one baseline block.
 
+## 202612
+
+- 20261201: Agent VMs take their identity rules and Git settings from
+  `git/.config/git/config`: a new identity is one more
+  `includeIf "gitdir:<directory>/"` entry there, and a Git setting added on the
+  Mac applies in the guest too.
+
 ## 202611
 
 - 20261129: Rex Open (Cmd+Shift+O) lists each worktree with its branch and

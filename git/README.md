@@ -26,13 +26,10 @@ uses `zdiff3` conflict markers, and applies these host identity rules:
     path = ~/.config/git/config.work
 ```
 
-The Gondolin launcher keeps these host path rules but reads only the selected
-name/email from the identity file into a read-only guest global config. Selection
-uses the canonical common Git directory, so linked worktrees inherit the primary
-repository's identity even when their checkout is elsewhere. Unknown paths get
-no identity, with `user.useConfigOnly=true` and no fallback. The complete worktree
-and linked common directory are mounted at the same absolute paths. Use ordinary
-guest Bash Git commands for status, staging, commits, fetch and push.
+Agent VMs follow the same rules: the Gondolin launcher reads them from this
+file, so a new identity is one more `includeIf "gitdir:<directory>/"` entry. It
+refuses any other kind of condition instead of guessing. What reaches the guest
+is in the [Gondolin guide](../gondolin/README.md).
 
 GitHub SSH remotes are rewritten to HTTPS in the guest, using the scoped
 Keychain-backed token placeholder; no host SSH agent is forwarded. Host SSH/gh

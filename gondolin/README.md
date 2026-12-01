@@ -123,13 +123,12 @@ Read-only host-backed paths: every `.pi` and `.claude` tree, common/worktree Git
 hooks, tracked agent configuration and the guest's global Git configuration.
 The provider rejects writes through aliases/hardlinks and destructive moves of
 protected ancestors. `_models` is unavailable when under the worktree. Guest
-home `.pi`/`.claude` are read-only empty mounts. Global Git config is generated
-from only the selected personal/work name/email, not host helpers or includes.
-It mirrors the tracked host settings (rerere, `zdiff3`, branch sort, pull/fetch)
-and serves the host global excludes read-only, so guest `git add -A` skips the
-same editor swap and Claude scratch files as host Git.
-Unknown primary paths have no identity; Git uses `user.useConfigOnly=true`.
-Linked worktrees select identity using their primary common directory.
+home `.pi`/`.claude` are read-only empty mounts. Global Git config is generated:
+the Mac's Git settings without its includes, identity, credential helpers or URL
+rewrites, plus the name/email its `includeIf` rules select
+([git](../git/README.md)). The host global excludes are served read-only, so
+guest `git add -A` skips the same editor swap and Claude scratch files.
+Other primary paths have no identity; Git uses `user.useConfigOnly=true`.
 
 `.git/config` deliberately remains writable. **This is a known host-execution
 risk**, not an untrusted-checkout boundary: an agent can set `core.hooksPath` (or
