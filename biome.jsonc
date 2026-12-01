@@ -5,7 +5,7 @@
       "**/*.ts",
       "**/*.json",
       "!**/package-lock.json",
-      // Zed rewrites its settings file in its own style.
+      // Zed's settings template keeps Zed's own style: comments and trailing commas.
       "!zed"
     ]
   },

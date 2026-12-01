@@ -7,10 +7,15 @@
   "session": {
     "trust_all_worktrees": true,
   },
+  // `just theme` sets the dark theme: Gruvbox Dark Hard is built in, Nord Dark
+  // comes from the nord extension below.
   "theme": {
     "mode": "dark",
     "light": "One Light",
     "dark": "Gruvbox Dark Hard",
+  },
+  "auto_install_extensions": {
+    "nord": true,
   },
   "ui_font_family": "JetBrainsMono Nerd Font Mono",
   "buffer_font_family": "JetBrainsMono Nerd Font Mono",
