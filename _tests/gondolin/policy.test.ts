@@ -40,9 +40,23 @@ function git(cwd, ...args) {
   }).trim();
 }
 
-test("personal/work/unknown identity and external linked worktrees select by common directory", t => {
+test("the Mac's includeIf rules select the identity, by common directory, with no fallback", t => {
   const home = fixture(t);
+  const hostConfig = path.join(home, ".config/git/config");
   fs.mkdirSync(path.join(home, ".config/git"), { recursive: true });
+  // The tracked rules, then a third identity for a folder inside the work one
+  // (the later rule wins, as in Git), and a global identity that must not
+  // become anyone's fallback.
+  fs.writeFileSync(
+    hostConfig,
+    fs.readFileSync("git/.config/git/config", "utf8") +
+      '[includeIf "gitdir:~/code/work/third/"]\n\tpath = config.third\n' +
+      "[user]\n\tname = Fallback Fixture\n\temail = fallback@example.invalid\n",
+  );
+  fs.writeFileSync(
+    path.join(home, ".config/git/config.third"),
+    "[user]\nname = Third Fixture\nemail = third@example.invalid\n",
+  );
   fs.writeFileSync(
     path.join(home, ".config/git/config.personal"),
     "[user]\nname = Personal Fixture\nemail = personal@example.invalid\n",
@@ -54,6 +68,7 @@ test("personal/work/unknown identity and external linked worktrees select by com
   for (const [relative, name] of [
     ["code/github.com/hrmnjt/repo", "Personal Fixture"],
     ["code/work/repo", "Work Fixture"],
+    ["code/work/third/repo", "Third Fixture"],
     ["unknown/repo", null],
   ]) {
     const repo = path.join(home, relative);
@@ -78,7 +93,16 @@ test("personal/work/unknown identity and external linked worktrees select by com
       assert.equal(info.primary, path.join(repo, ".git"));
       assert.equal(info.key, projectInfo(repo, home).key);
       const config = path.join(home, "guest-gitconfig");
-      fs.writeFileSync(config, globalGitConfig(info.identity));
+      fs.writeFileSync(config, globalGitConfig(info.identity, info.gitSettings));
+      // The Mac's Git settings carry into the guest; its includes and its paths do not.
+      const setting = (from, key) =>
+        execFileSync("git", ["config", "--file", from, "--get", key], { encoding: "utf8" });
+      assert.equal(setting(config, "pull.ff"), setting(hostConfig, "pull.ff"));
+      assert.equal(setting(config, "core.excludesFile"), "/etc/agent-config/gitignore\n");
+      assert.doesNotMatch(
+        execFileSync("git", ["config", "--file", config, "--list"], { encoding: "utf8" }),
+        /^include/im,
+      );
       const command = () =>
         execFileSync("git", ["-C", cwd, "var", "GIT_AUTHOR_IDENT"], {
           encoding: "utf8",
@@ -94,11 +118,24 @@ test("personal/work/unknown identity and external linked worktrees select by com
       else assert.throws(command, /no (name|email) was given/);
     }
   }
+  const personal = path.join(home, "code/github.com/hrmnjt/repo");
   fs.unlinkSync(path.join(home, ".config/git/config.personal"));
-  assert.throws(
-    () => projectInfo(path.join(home, "code/github.com/hrmnjt/repo"), home),
-    /no fallback/,
-  );
+  assert.throws(() => projectInfo(personal, home), /no fallback/);
+  // A rule that cannot be applied exactly stops the session instead of being skipped.
+  for (const condition of [
+    "gitdir:**/hrmnjt/",
+    "gitdir/i:~/code/",
+    "onbranch:main",
+    "gitdir:~/code",
+  ]) {
+    fs.writeFileSync(hostConfig, `[includeIf "${condition}"]\n\tpath = config.work\n`);
+    assert.throws(() => projectInfo(personal, home), /Cannot apply includeIf/, condition);
+  }
+  fs.writeFileSync(hostConfig, "[user\n");
+  assert.throws(() => projectInfo(personal, home), /Cannot read .*no fallback/);
+  // Without the Mac's config no repository has an identity.
+  fs.unlinkSync(hostConfig);
+  assert.equal(projectInfo(personal, home).identity, null);
 });
 
 test("launching from home, its ancestors or credential directories is refused", t => {
@@ -142,10 +179,6 @@ test("guest env is an allowlist: no host tokens, SSH agent, proxies or identity 
   assert.equal(env.UV_LINK_MODE, "copy");
   assert.match(globalGitConfig(null), /insteadOf = git@github.com:/);
   assert.match(globalGitConfig(null), /password=\$GH_TOKEN/);
-  // Host Git behaviour carried into the guest: global excludes and conflict style.
-  assert.match(globalGitConfig(null), /excludesFile = \/etc\/agent-config\/gitignore/);
-  assert.match(globalGitConfig(null), /conflictStyle = zdiff3/);
-  assert.match(globalGitConfig(null), /\[rerere\]\n\tenabled = true/);
 });
 
 test("guest credential helper survives Git config parsing and returns the placeholder", t => {
