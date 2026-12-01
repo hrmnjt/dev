@@ -16,10 +16,9 @@ script and theme bytes into a read-only guest provider. The script is the Mac's
 the VM-only lines in `gondolin/.config/gondolin/claude-vm.md`. No Mac Claude
 credentials, plugins, hooks, sessions or configuration directory are mounted.
 
-- Runs as UID 1000 with `--dangerously-skip-permissions`.
-- Permission mode `bypassPermissions`; nested Claude Bash sandboxing is off
-  because Gondolin is the boundary.
-- Opus and the saved `claude-opus-5-5/xhigh` preference are retained.
+- Runs as UID 1000 in `bypassPermissions` mode (`--dangerously-skip-permissions`);
+  nested Claude Bash sandboxing is off because Gondolin is the boundary.
+- Starts on Fable 5.2 at `xhigh` effort; Opus keeps its saved `xhigh`.
 - Status line: `model | effort | folder | branch | ctx N%`, run by the guest's Node.
 - The theme follows `just theme` at launch ([Themes](../THEMES.md)): the tracked
   settings name Gruvbox Dark Hard, and the launcher serves `custom:nord` instead
@@ -89,7 +88,7 @@ gets only the two files above. Typed `claude` runs the VM, so use the path:
 /opt/homebrew/bin/claude doctor
 ```
 
-- Opus, with saved `xhigh` effort for `claude-opus-5-5`, and the VM's status line.
+- Fable 5.2 at `xhigh` effort and the status line, both as in the VM.
 - Auto permission mode by default (`permissions.defaultMode: "auto"`), using
   Claude Code's classifier for approval decisions rather than bypassing checks.
 - Native Gruvbox Dark Hard, even after `just theme nord`; Ghostty owns the
