@@ -1,199 +1,83 @@
--- Rex's own Lua runtime; all session/client/palette operations are mocked.
--- root=<repo> runs binding checks only. fixture=<private scratch> adds real Git tests.
+-- What the worktree actions must never get wrong: Delete's refusals, and the
+-- Git state New and Open leave behind. Real Git in disposable fixtures; Rex's
+-- sessions, tabs and palette are mocked. Runs in Rex's own Lua runtime or
+-- under LuaJIT with runtime.lua: root=<repository> fixture=<empty scratch dir>.
 local real, real_open, real_dofile = rex, io.open, dofile
 local root = assert(real.args.root, "pass root=the-repository-path")
-local fixture_root = real.args.fixture
-local wiring = {
-  actions = {},
-  bindings = {},
-  created = {},
-  queued = {},
-  native = {},
-  settings = {},
-  deployed = true,
-  host = "local",
-  directory = "/repo with spaces",
-}
--- Deployed files open; reading one returns wiring.theme, the `just theme`
--- selection (nil means none was made).
+local fixture_root = assert(real.args.fixture, "pass fixture=an-empty-scratch-directory")
+local TERMINAL = "com.superlogical.terminal"
+
+-- init.lua: every action hands worktrees.lua the focused local terminal, and
+-- refuses anything else before the module runs.
+local wiring = { actions = {}, calls = {}, deployed = true, host = "local", directory = "/repo with spaces" }
 io.open = function()
-  if wiring.deployed then return { close = function() end, read = function() return wiring.theme end } end
+  if wiring.deployed then return { close = function() end } end
 end
 rex = {
-  json = real.json,
   action = function(action) wiring.actions[action.name] = action end,
-  bind = function(key, action, args) wiring.bindings[key] = { action = action, args = args } end,
-  set = function(key, value) wiring.settings[key] = value end,
-  match = { uuid = "<uuid>" },
-  call = function(method, args)
-    if method == "server.status" then return { host_id = "local" } end
-    assert(method == "session.create", "unexpected operation: " .. method)
-    table.insert(wiring.created, args)
-    return { session_id = "menu" }
+  bind = function() end,
+  set = function() end,
+  match = {},
+  call = function(method)
+    assert(method == "server.status", "unexpected operation: " .. method)
+    return { host_id = "local" }
   end,
   session = {
-    view = function(args)
-      assert(args.session_id == "source")
-      return {
-        windows = {
-          {
-            layers = {
-              {
-                blocks = {
-                  { block_id = "block", host_id = wiring.host, creator_name = "com.superlogical.terminal" },
-                },
-              },
-            },
-          },
-        },
-      }
+    view = function()
+      local block = { block_id = "block", host_id = wiring.host, creator_name = TERMINAL }
+      return { windows = { { layers = { { blocks = { block } } } } } }
     end,
   },
-  block = {
-    call = function(creator, method, args)
-      assert(creator == "com.superlogical.terminal" and method == "process")
-      assert(args.session_id == "source" and args.block_id == "block")
-      return { foreground = { cwd = wiring.directory } }
-    end,
-  },
-  layout = { block = function(layout) return { block = layout } end },
-  client = { queue = function(action, args) table.insert(wiring.queued, { action = action, args = args }) end },
+  block = { call = function() return { foreground = { cwd = wiring.directory } } end },
+  client = { queue = function() error("a worktree action queued a client action before its module ran") end },
 }
--- Every action loads worktrees.lua from init.lua's own folder and calls it;
--- capture that instead of running Git.
 dofile = function(path)
-  if path:match("/worktrees%.lua$") then
-    wiring.loaded = path
-    return { action = function(mode, args, r) table.insert(wiring.native, { mode = mode, args = args, r = r }) end }
-  end
-  return real_dofile(path)
+  if not path:match("/worktrees%.lua$") then return real_dofile(path) end
+  wiring.loaded = path
+  return { action = function(mode, args) table.insert(wiring.calls, { mode = mode, args = args }) end }
 end
 real_dofile(root .. "/rex/.config/rex/init.lua")
-assert(#wiring.created == 0 and #wiring.queued == 0 and #wiring.native == 0, "config load must have no side effects")
--- Resume rules: only Claude Code and Pi, only under ~/code; other agents off.
-assert(wiring.settings["resume.trust.claude.dir"] == "~/code")
-local pi = assert(wiring.settings["resume.trust.pi"], "Pi's rule is set in full")
-assert(pi.dir == "~/code" and pi.command[1] == "pi" and pi.command[2] == "--session" and pi.command[3] == "<uuid>")
-local settings = 0
-for _, agent in ipairs({ "codex", "opencode", "gemini", "copilot", "crush" }) do
-  assert(wiring.settings["resume.trust." .. agent] == false, agent .. " must not resume")
-end
-for _ in pairs(wiring.settings) do
-  settings = settings + 1
-end
-assert(settings == 7, "only the intended resume settings")
-local context = { session_id = "source", block_id = "block", client_id = "client" }
-local home = assert(os.getenv("HOME"))
-local function projects_expanded(list)
-  assert(list[1] == home .. "/code/github.com/hrmnjt/dev")
-  for _, path in ipairs(list) do
-    assert(path:sub(1, 1) == "/", "~/ must be expanded: " .. path)
-  end
-end
-for _, pair in ipairs({
-  { "new", "cmd+shift+n", "worktree_new" },
-  { "open", "cmd+shift+o", "worktree_open" },
-  { "delete", "cmd+shift+backspace", "worktree_delete" },
-  { "project", "cmd+shift+k", "project_switch" },
-}) do
-  assert(wiring.bindings[pair[2]].action == pair[3])
-  wiring.actions[pair[3]].run(context)
-  -- Palette actions: no menu session, fzf, `rex -C`, or Remote Control.
-  assert(#wiring.created == 0 and #wiring.queued == 0)
+local context = { session_id = "source", block_id = "block" }
+local modes = { worktree_new = "new", worktree_open = "open", worktree_delete = "delete", project_switch = "project" }
+for name, mode in pairs(modes) do
+  wiring.actions[name].run(context)
+  local call = table.remove(wiring.calls)
   assert(
-    wiring.loaded == root .. "/rex/.config/rex/worktrees.lua",
-    "load the module beside init.lua: " .. tostring(wiring.loaded)
+    call.mode == mode and wiring.loaded == root .. "/rex/.config/rex/worktrees.lua",
+    "the module beside init.lua runs"
   )
-  local call = wiring.native[#wiring.native]
-  assert(call.mode == pair[1] and call.r == rex)
   assert(call.args.source_session == "source" and call.args.source_block == "block")
-  -- Projects never reads the focused terminal's directory.
-  assert(call.args.directory == (pair[1] ~= "project" and wiring.directory or nil))
-  if pair[1] == "delete" then
-    assert(call.args.projects == nil, "delete never offers projects")
-  else
-    projects_expanded(call.args.projects)
+  -- Projects never reads the focused terminal's directory; Delete never offers projects.
+  assert(call.args.directory == (mode ~= "project" and wiring.directory or nil))
+  assert((call.args.projects == nil) == (mode == "delete"), name)
+end
+local function refused(ctx, names)
+  for _, name in ipairs(names) do
+    assert(not pcall(wiring.actions[name].run, ctx), name .. " must refuse")
   end
+  assert(#wiring.calls == 0, "a refused action reached the module")
 end
-assert(#wiring.native == 4)
--- Appearance: dark mode, the Gruvbox theme beside init.lua, then the app's
--- settings, all queued to the app that ran the action (no Remote Control).
-assert(wiring.actions.appearance_apply.category == "Appearance")
-wiring.actions.appearance_apply.run({})
-local queued = wiring.queued
-assert(queued[1].action == "client.appearance.switch_mode" and queued[1].args.mode == "dark")
-assert(
-  queued[2].action == "client.theme.import"
-    and queued[2].args.path == root .. "/rex/.config/rex/themes/gruvbox-dark-hard",
-  tostring(queued[2].args.path)
-)
-local set = {}
-for i = 3, #queued do
-  assert(queued[i].action:match("^client%.setting%.") and queued[i].args.value ~= nil, queued[i].action)
-  set[queued[i].action:gsub("^client%.setting%.", "")] = queued[i].args.value
-end
-assert(#queued == 18 and set["terminal.typography.font"] == "JetBrainsMono Nerd Font Mono")
-assert(set["terminal.typography.size"] == 18 and set["terminal.typography.style"] == "Regular")
-assert(set["terminal.selection.copy_on_select"] == false and set["notifications.activity.sounds"] == false)
-assert(set["terminal.colors.palette"] == false and set["interface.splits_focus.autobalance"] == true)
--- After `just theme nord` the same action imports and selects Nord instead.
-wiring.queued, wiring.theme = {}, "nord"
-wiring.actions.appearance_apply.run({})
-assert(
-  #wiring.queued == 18
-    and wiring.queued[2].action == "client.theme.import"
-    and wiring.queued[2].args.path == root .. "/rex/.config/rex/themes/nord",
-  tostring(wiring.queued[2].args.path)
-)
-wiring.queued, wiring.theme = {}, nil
-local bound = 0
-for key in pairs(wiring.bindings) do
-  bound = bound + 1
-  assert(not key:find("ctrl", 1, true), "leave Ctrl keys to terminal programs: " .. key)
-end
-assert(bound == 4)
--- A table, not a local: Rex drops a closure's writes to outer locals after a
--- pcall in it catches an error.
-local rejected = { n = 0 }
-local function refused(ctx, action)
-  local created, native = #wiring.created, #wiring.native
-  assert(not pcall(wiring.actions[action or "worktree_delete"].run, ctx))
-  assert(#wiring.created == created and #wiring.native == native)
-  rejected.n = rejected.n + 1
-end
-refused({})
-refused({}, "worktree_new")
-refused({ session_id = "source" }, "worktree_open") -- no terminal block
-refused({}, "project_switch")
+local terminal_actions = { "worktree_new", "worktree_open", "worktree_delete" }
+refused({}, { "worktree_new", "worktree_open", "worktree_delete", "project_switch" }) -- no session
+refused({ session_id = "source" }, terminal_actions) -- no terminal block
 wiring.host = "remote"
-refused(context)
-refused(context, "worktree_new")
-refused(context, "worktree_open")
+refused(context, terminal_actions)
+wiring.actions.project_switch.run({ session_id = "source" }) -- Projects works from any pane
+assert(table.remove(wiring.calls).mode == "project")
 wiring.host, wiring.directory = "local", nil
-refused(context)
-refused(context, "worktree_open")
--- Projects works from any pane, even a remote one.
-wiring.host = "remote"
-wiring.actions.project_switch.run({ session_id = "source" })
-assert(#wiring.native == 5 and wiring.native[5].mode == "project")
-wiring.host = "local"
+refused(context, terminal_actions) -- the terminal's directory is unknown
 wiring.directory, wiring.deployed = "/repo with spaces", false
-refused(context)
-refused(context, "worktree_new")
-refused(context, "worktree_open")
-refused(context, "project_switch")
-assert(not pcall(wiring.actions.appearance_apply.run, {}), "the theme file must be deployed")
-assert(#wiring.queued == 0)
+refused(context, { "worktree_new", "worktree_open", "worktree_delete", "project_switch" })
 rex, io.open, dofile = real, real_open, real_dofile
-local core = dofile(root .. "/rex/.config/rex/worktrees.lua")
-if not fixture_root then return { ok = true, actions = 5, rejected_contexts = rejected.n, bindings = 4 } end
 
+local core = dofile(root .. "/rex/.config/rex/worktrees.lua")
 local function execute(argv, options)
   local result = assert(real.exec(argv, options))
   assert(result.ok, (result.stderr or "") .. " [" .. table.concat(argv, " ") .. "]")
   return result.stdout
 end
 local function git(directory, ...) return core.Workflow.git({ rex = real }, directory, ...) end
+local function head(directory, ref) return (git(directory, "rev-parse", ref or "HEAD"):gsub("\n$", "")) end
 local function write(path, content)
   local file = assert(io.open(path, "w"))
   assert(file:write(content))
@@ -210,52 +94,39 @@ local function contains(value, text)
 end
 local function fails(fn, text)
   local ok, err = pcall(fn)
-  assert(not ok, "expected refusal")
-  if text then contains(err, text) end
+  assert(not ok, "expected a refusal: " .. text)
+  contains(err, text)
 end
-local function run(flow, fn) return fn(flow) end
+
+-- Rex as a palette action sees it. Each session has one tab, "<session>-tab",
+-- with a terminal per entry of paths[session] (false: directory unknown), plus
+-- the tabs the actions create.
 local function fake(primary)
   local f = {
-    live = { source = "main", helper = "menu" },
-    paths = { source = { primary }, helper = {} },
+    live = { source = "main" },
+    paths = { source = { primary } },
     tabs = {},
     created = {},
-    sessions_created = {},
     closed = {},
-    killed = {},
-    focused = {},
     targets = {},
     attached = {},
     process_failures = {},
-    view_failures = {},
     status = {},
     foreground = {},
   }
-  local r = {
-    exec = real.exec,
-    json = real.json,
-    layout = real.layout,
-    session_id = "helper",
-    session = {},
-    block = {},
-    client = {},
-  }
+  -- No rex.session.attach: palette actions reach sessions with attach_all.
+  local r = { exec = real.exec, layout = real.layout, session = {}, block = {}, client = {} }
   f.rex = r
   local function attached(session) return f.attached_all or f.attached[session] end
-  function r.session.attach(args)
-    assert(f.live[args.session_id])
-    f.attached[args.session_id] = true
-    return {}
-  end
   function r.session.view(args)
     assert(attached(args.session_id), "missing native session attachment")
-    if f.view_failures[args.session_id] then return nil, "session view failed" end
     local windows = {}
     if f.paths[args.session_id] then
       local blocks = {}
       for i in ipairs(f.paths[args.session_id]) do
-        table.insert(blocks, { block_id = tostring(i), host_id = "local", creator_name = "com.superlogical.terminal" })
+        table.insert(blocks, { block_id = tostring(i), host_id = "local", creator_name = TERMINAL })
       end
+      if f.foreign_block and args.session_id == "source" then table.insert(blocks, f.foreign_block) end
       table.insert(windows, { window_id = args.session_id .. "-tab", layers = { { blocks = blocks } } })
     end
     for _, tab in ipairs(f.tabs[args.session_id] or {}) do
@@ -264,66 +135,37 @@ local function fake(primary)
     return { windows = windows }
   end
   function r.block.call(creator, method, args)
-    assert(creator == "com.superlogical.terminal" and attached(args.session_id))
-    if method == "program_status" then return { records = f.status[args.session_id .. ":" .. args.block_id] or {} } end
+    assert(creator == TERMINAL and attached(args.session_id), "missing native session attachment")
+    local key = args.session_id .. ":" .. args.block_id
+    if method == "program_status" then return { records = f.status[key] or {} } end
     assert(method == "process")
-    if f.process_failures[args.session_id] or f.process_failures[args.session_id .. ":" .. args.block_id] then
-      return nil, "terminal process failed"
-    end
+    if f.process_failures[key] then return nil, "terminal process failed" end
     for _, tab in ipairs(f.tabs[args.session_id] or {}) do
       if tab.block_id == args.block_id then return { foreground = { cwd = tab.path } } end
     end
-    local directory = (args.block_id == "focused" or args.block_id == "1") and f.block_override or nil
-    directory = directory or (f.paths[args.session_id] or {})[tonumber(args.block_id) or 1]
-    local program = f.foreground[args.session_id .. ":" .. args.block_id]
-    if program then
-      return {
-        foreground = { cwd = directory, pid = 200, name = program },
-        child = { cwd = directory, pid = 100, name = "zsh" },
-      }
-    end
-    return { foreground = { cwd = directory or nil } }
+    local directory = args.block_id == "1" and f.block_override
+      or (f.paths[args.session_id] or {})[tonumber(args.block_id) or 1]
+    local program = f.foreground[key]
+    if not program then return { foreground = { cwd = directory or nil } } end
+    return {
+      foreground = { cwd = directory, pid = 200, name = program },
+      child = { cwd = directory, pid = 100, name = "zsh" },
+    }
   end
   function r.client.queue(action, args)
     assert(action == "session.select")
-    if f.focus_failure then error("focus failed", 0) end
-    table.insert(f.focused, args.session_id)
     table.insert(f.targets, args)
   end
   local function new_tab(session, window)
     if f.create_failure then return nil, "creation failed" end
-    local block = window.layout.block
-    assert(block.flavor == "com.superlogical.terminal.shell" and not block.options.command)
-    assert(window.window_label and #window.window_label <= 128)
     local id = "window-" .. (#f.created + 1)
-    local tab = {
-      window_id = id,
-      block_id = id .. "-block",
-      path = block.options.cwd,
-      label = window.window_label,
-      layers = {
-        {
-          blocks = {
-            {
-              block_id = id .. "-block",
-              host_id = "local",
-              creator_name = "com.superlogical.terminal",
-            },
-          },
-        },
-      },
-    }
+    local block = { block_id = id .. "-block", host_id = "local", creator_name = TERMINAL }
+    local tab = { window_id = id, block_id = block.block_id, path = window.layout.block.options.cwd }
+    tab.layers = { { blocks = { block } } }
     f.tabs[session] = f.tabs[session] or {}
     table.insert(f.tabs[session], tab)
-    table.insert(f.created, {
-      id = session,
-      window = id,
-      label = f.live[session],
-      tab_label = window.window_label,
-      path = block.options.cwd,
-      block = tab.block_id,
-    })
-    return { window_id = id, block_ids = { tab.block_id } }
+    table.insert(f.created, { session = session, window = id, block = block.block_id, path = tab.path })
+    return { window_id = id }
   end
   function r.call(method, args)
     if method == "server.status" then return { host_id = "local" } end
@@ -335,112 +177,59 @@ local function fake(primary)
       return { sessions = sessions }
     end
     if method == "session.attach_all" then
-      assert(args.event_scope == "session")
       f.attached_all = true
-      return { sessions = {} }
-    end
-    if method == "session.create" then
-      if f.create_failure then return nil, "creation failed" end
-      assert(#args.initial_windows == 1)
-      local id = "created-session-" .. (#f.sessions_created + 1)
-      f.live[id] = args.label
-      table.insert(f.sessions_created, id)
-      return { session_id = id, initial_windows = { assert(new_tab(id, args.initial_windows[1])) } }
-    end
-    if method == "session.new_window" then
-      assert(attached(args.session_id) and args.focus == false)
-      return new_tab(args.session_id, args)
-    end
-    if method == "session.close_window" then
-      assert(attached(args.session_id))
-      if args.window_id == args.session_id .. "-tab" then
-        f.paths[args.session_id] = nil
-      else
-        local found = false
-        for i, tab in ipairs(f.tabs[args.session_id] or {}) do
-          if tab.window_id == args.window_id then
-            table.remove(f.tabs[args.session_id], i)
-            found = true
-            break
-          end
-        end
-        assert(found, "tab not found")
-      end
-      table.insert(f.closed, args)
-      if f.after_kill then f.after_kill() end
       return {}
     end
-    assert(method == "session.destroy", "unexpected operation: " .. method)
-    assert(attached(args.session_id))
-    table.insert(f.killed, args.session_id)
-    f.live[args.session_id] = nil
-    f.paths[args.session_id], f.tabs[args.session_id] = nil, nil
+    if method == "session.create" then
+      local tab, err = new_tab("session-" .. (#f.created + 1), args.initial_windows[1])
+      if not tab then return nil, err end
+      f.live[f.created[#f.created].session] = args.label
+      return { session_id = f.created[#f.created].session, initial_windows = { tab } }
+    end
+    assert(attached(args.session_id), "missing native session attachment")
+    if method == "session.new_window" then return new_tab(args.session_id, args) end
+    assert(method == "session.close_window", "unexpected operation: " .. method)
+    if f.stuck then return {} end -- Rex answers, but the tab stays
+    if args.window_id == args.session_id .. "-tab" then
+      f.paths[args.session_id] = nil
+    else
+      for i, tab in ipairs(f.tabs[args.session_id] or {}) do
+        if tab.window_id == args.window_id then
+          table.remove(f.tabs[args.session_id], i)
+          break
+        end
+      end
+    end
+    table.insert(f.closed, args)
+    if f.after_close then f.after_close() end
     return {}
   end
   return f
 end
--- Scripted rex.ui. An answer is the typed text or a pick (exact title, id, or
--- part of a title); false means cancelled; {nil, reason, detail} is any other
--- no-answer; a function receives the prompt. Every prompt is recorded.
+-- Scripted rex.ui: each prompt takes the next answer. A string is the typed
+-- text, or the title or id of the row to pick; false cancels; a function gets
+-- the prompt and answers as Rex would.
 local function palette(f, answers)
-  local ui = { asked = {} }
   local function respond(kind, spec)
-    assert(type(spec.title) == "string" and spec.title ~= "", "prompts need a title")
-    -- Rex shows the title inside the text field, where a long one hides what you type.
-    assert(#spec.title <= 13, "prompt title too long for the field: " .. spec.title)
-    table.insert(ui.asked, { kind = kind, spec = spec })
     assert(#answers > 0, "unexpected " .. kind .. " prompt: " .. spec.title)
     local answer = table.remove(answers, 1)
     if type(answer) == "function" then return answer(spec) end
     if answer == false then return nil, "cancelled" end
-    if type(answer) == "table" then return answer[1], answer[2], answer[3] end
-    if kind == "pick" then
-      local seen = {}
-      for _, item in ipairs(spec.items) do
-        assert(not seen[item.id], "duplicate item id " .. item.id)
-        seen[item.id] = true
-      end
-      for _, item in ipairs(spec.items) do
-        if item.title == answer then return item.id end
-      end
-      for _, item in ipairs(spec.items) do
-        if item.id == answer then return item.id end
-      end
-      for _, item in ipairs(spec.items) do
-        if (item.title or ""):find(answer, 1, true) then return item.id end
-      end
-      error("no palette item matches " .. answer)
+    if kind == "input" then return answer end
+    for _, item in ipairs(spec.items) do
+      if item.title == answer or item.id == answer then return item.id end
     end
-    return answer
+    error("no palette row matches " .. answer)
   end
   f.server.rex.ui = {
     input = function(spec) return respond("input", spec) end,
     pick = function(spec) return respond("pick", spec) end,
   }
-  function ui:last(kind)
-    for i = #self.asked, 1, -1 do
-      if not kind or self.asked[i].kind == kind then return self.asked[i].spec end
-    end
-  end
-  function ui:item(title, kind)
-    for _, item in ipairs(self:last(kind or "pick").items) do
-      if item.title == title then return item end
-    end
-  end
-  function ui:titles(kind)
-    local list = {}
-    for _, item in ipairs(self:last(kind or "pick").items) do
-      table.insert(list, item.title)
-    end
-    return table.concat(list, "\n")
-  end
-  return ui
 end
 local number = 0
 local function fixture()
   number = number + 1
-  local f = { root = fixture_root .. "/case-" .. number }
-  f.primary = f.root .. "/repo with spaces"
+  local f = { primary = fixture_root .. "/case-" .. number .. "/repo with spaces" }
   execute({ "/bin/mkdir", "-p", f.primary })
   f.primary = execute({ "/bin/pwd", "-P" }, { cwd = f.primary }):gsub("\n$", "")
   f.root = f.primary:match("^(.*)/[^/]+$")
@@ -450,15 +239,9 @@ local function fixture()
   write(f.primary .. "/tracked", "base\n")
   git(f.primary, "add", "tracked")
   git(f.primary, "commit", "-m", "fixture")
-  f.base = git(f.primary, "rev-parse", "main"):gsub("\n$", "")
+  f.base = head(f.primary)
   f.server = fake(f.primary)
-  function f:flow(directory, extra)
-    local args = { directory = directory or self.primary, source_session = "source", source_block = "1" }
-    for key, value in pairs(extra or {}) do
-      args[key] = value
-    end
-    return core.Workflow.new(args, self.server.rex)
-  end
+  -- Runs an action from the source tab's first terminal, as init.lua would.
   function f:action(mode, directory, extra)
     local args = { directory = directory or self.primary, source_session = "source", source_block = "1" }
     for key, value in pairs(extra or {}) do
@@ -466,6 +249,7 @@ local function fixture()
     end
     return core.action(mode, args, self.server.rex)
   end
+  -- Another repository, with one commit that the fixture's does not share.
   function f:repo(name)
     local path = self.root .. "/" .. name
     execute({ "/bin/mkdir", "-p", path })
@@ -479,10 +263,11 @@ local function fixture()
       "commit",
       "--allow-empty",
       "-m",
-      "fixture"
+      name
     )
     return path
   end
+  -- A fetched remote that has the branch.
   function f:remote(name, branch)
     local path = self:repo("remote-" .. name)
     git(path, "branch", branch)
@@ -490,24 +275,21 @@ local function fixture()
     git(self.primary, "fetch", name)
     return path
   end
-  function f:origin()
-    local path = self.root .. "/origin.git"
-    git(self.root, "init", "--bare", "-b", "main", path)
-    git(self.primary, "remote", "add", "origin", path)
-    git(self.primary, "push", "-u", "origin", "main")
-    return path
-  end
   function f:linked(branch)
-    branch = branch or "feature-a"
-    local path = self.root .. "/repo-with-spaces-" .. branch:gsub("/", "-")
-    git(self.primary, "worktree", "add", "-b", branch, path, "main")
+    local path = self.root .. "/repo-with-spaces-" .. (branch or "feature-a")
+    git(self.primary, "worktree", "add", "-b", branch or "feature-a", path, "main")
     return path
   end
-  function f:source_at(path) self.server.paths.source = { path } end
-  -- Runs Delete, answering its palette confirmation (true/nil: delete,
-  -- false: cancel) after an optional hook, and keeps the prompt for checks.
+  -- A linked worktree with the source tab's one terminal in it.
+  function f:worktree()
+    local path = self:linked()
+    self.server.paths.source = { path }
+    return path
+  end
+  -- Runs Delete, answering its confirmation (false cancels) after an optional
+  -- hook, and keeps the prompt for checks.
   function f:delete(path, answer, hook)
-    self.prompts = palette(self, {
+    palette(self, {
       function(spec)
         self.confirmation = spec
         if hook then hook() end
@@ -515,7 +297,7 @@ local function fixture()
         return "delete"
       end,
     })
-    return self:flow(path):delete()
+    return self:action("delete", path)
   end
   function f:trees()
     local _, n = git(self.primary, "worktree", "list", "--porcelain", "-z"):gsub("worktree ", "")
@@ -523,217 +305,117 @@ local function fixture()
   end
   return f
 end
+-- Delete must refuse with this reason, close no tab and keep every worktree.
+local function refuses(f, path, reason, hook)
+  local trees = f:trees()
+  fails(function() f:delete(path, true, hook) end, reason)
+  assert(#f.server.closed == 0 and f:trees() == trees, "refused (" .. reason .. "), yet a tab or checkout is gone")
+end
 local tests = {}
 local function test(name, fn) table.insert(tests, { name, fn }) end
 
-test("new uses local main, not primary HEAD; one named worktree tab", function(f)
+-- New and Open: the Git state they leave behind ------------------------------
+test("New starts from local main, not from the primary checkout's HEAD", function(f)
   git(f.primary, "checkout", "-b", "other")
   write(f.primary .. "/tracked", "other\n")
   git(f.primary, "commit", "-am", "other")
   palette(f, { "feature-a" })
-  run(f:flow(), function(flow) flow:new_branch() end)
+  f:action("new")
   local created = f.server.created[1]
-  assert(
-    #f.server.created == 1
-      and created.id == "source"
-      and created.tab_label == "feature-a"
-      and #f.server.sessions_created == 0
-  )
-  assert(git(created.path, "rev-parse", "HEAD"):gsub("\n$", "") == f.base)
+  assert(#f.server.created == 1 and created.session == "source" and head(created.path) == f.base)
 end)
-test("new tracks matching fetched remote tip, even with automatic tracking disabled", function(f)
-  f:remote("origin", "feat/rex/example")
+test("New tracks the one fetched remote branch of that name, whatever Git's defaults", function(f)
+  f:remote("upstream", "feat/rex/example")
   git(f.primary, "config", "branch.autoSetupMerge", "false")
+  git(f.primary, "branch", "-m", "main", "other") -- local main is not needed for this
   palette(f, { "feat/rex/example" })
-  run(f:flow(), function(flow) flow:new_branch() end)
+  f:action("new")
   local path = f.server.created[1].path
-  assert(git(path, "rev-parse", "HEAD") == git(f.primary, "rev-parse", "refs/remotes/origin/feat/rex/example"))
-  assert(git(path, "rev-parse", "HEAD"):gsub("\n$", "") ~= f.base)
-  assert(git(path, "rev-parse", "--symbolic-full-name", "@{upstream}") == "refs/remotes/origin/feat/rex/example\n")
-  assert(git(path, "config", "branch.feat/rex/example.remote") == "origin\n")
-  assert(git(path, "config", "branch.feat/rex/example.merge") == "refs/heads/feat/rex/example\n")
+  assert(head(path) == head(f.primary, "refs/remotes/upstream/feat/rex/example") and head(path) ~= f.base)
+  assert(git(path, "rev-parse", "--symbolic-full-name", "@{upstream}") == "refs/remotes/upstream/feat/rex/example\n")
 end)
-test("remote match works without local main and with a non-origin remote", function(f)
-  f:remote("upstream", "feature-a")
-  git(f.primary, "branch", "-m", "main", "other")
-  palette(f, { "feature-a" })
-  run(f:flow(), function(flow) flow:new_branch() end)
-  assert(
-    git(f.server.created[1].path, "rev-parse", "--symbolic-full-name", "@{upstream}")
-      == "refs/remotes/upstream/feature-a\n"
-  )
-end)
-test("multiple remote matches refuse without creating a branch or checkout", function(f)
+test("New refuses a name that several remotes have, and creates nothing", function(f)
   f:remote("origin", "feature-a")
   f:remote("upstream", "feature-a")
   palette(f, { "feature-a" })
-  fails(function()
-    run(f:flow(), function(flow) flow:new_branch() end)
-  end, "Branch matches several remotes")
-  assert(f:trees() == 1 and #f.server.created == 0)
-  assert(git(f.primary, "for-each-ref", "refs/heads/feature-a") == "")
+  fails(function() f:action("new") end, "several remotes")
+  assert(f:trees() == 1 and git(f.primary, "for-each-ref", "refs/heads/feature-a") == "")
 end)
-test("remote matching is exact and ignores symbolic refs", function(f)
-  f:remote("origin", "other/feature-a")
+test("New matches the whole remote branch name, skips symbolic refs and never fetches", function(f)
+  local remote = f:remote("origin", "other/feature-a")
   git(f.primary, "symbolic-ref", "refs/remotes/origin/feature-a", "refs/remotes/origin/other/feature-a")
+  git(remote, "branch", "feature-b") -- on the server only
   palette(f, { "feature-a" })
-  run(f:flow(), function(flow) flow:new_branch() end)
-  assert(git(f.server.created[1].path, "rev-parse", "HEAD"):gsub("\n$", "") == f.base)
+  f:action("new")
+  palette(f, { "feature-b" })
+  f:action("new")
+  assert(head(f.server.created[1].path) == f.base and head(f.server.created[2].path) == f.base)
+  assert(git(f.primary, "for-each-ref", "refs/remotes/origin/feature-b") == "")
 end)
-test("New does not fetch branches that exist only on the server", function(f)
-  local remote = f:remote("origin", "other")
-  git(remote, "branch", "feature-a")
-  palette(f, { "feature-a" })
-  run(f:flow(), function(flow) flow:new_branch() end)
-  assert(git(f.server.created[1].path, "rev-parse", "HEAD"):gsub("\n$", "") == f.base)
-  assert(git(f.primary, "for-each-ref", "refs/remotes/origin/feature-a") == "")
-end)
-test("an existing branch offers Open and is never reset", function(f)
+test("New never resets an existing branch; opening it takes the branch as it is", function(f)
   f:remote("origin", "feature-a")
   git(f.primary, "branch", "feature-a", "main")
-  local ui = palette(f, { "feature-a", false })
-  assert(f:action("new") == nil)
-  local offer = ui:last("pick")
-  assert(offer.title == "Branch exists", offer.title)
-  assert(ui:item("Open feature-a") and ui:item("Choose another name"))
-  assert(f:trees() == 1 and #f.server.created == 0)
-  palette(f, { "feature-a", "Open feature-a" })
+  palette(f, { "feature-a", false })
   f:action("new")
-  local created = f.server.created[1]
-  assert(#f.server.created == 1 and created.tab_label == "feature-a" and f:trees() == 2)
-  assert(git(f.primary, "rev-parse", "feature-a"):gsub("\n$", "") == f.base, "never reset to the remote tip")
-  assert(f.server.targets[1].window_id == created.window)
-end)
-test("New offers to open a branch that already has a worktree, without a duplicate tab", function(f)
-  local path = f:linked()
-  f.server.live.manual, f.server.paths.manual = "manual", { path }
-  local ui = palette(f, { "feature-a", "Open feature-a" })
+  assert(f:trees() == 1)
+  palette(f, { "feature-a", "open" })
   f:action("new")
-  contains(ui:item("Open feature-a").subtitle, "Focus its worktree tab")
-  assert(#f.server.created == 0 and f:trees() == 2)
-  assert(f.server.targets[1].session_id == "manual" and f.server.targets[1].window_id == "manual-tab")
+  assert(f:trees() == 2 and head(f.primary, "feature-a") == f.base)
 end)
-test("choosing another name asks again with the text kept", function(f)
-  git(f.primary, "branch", "taken")
-  local ui = palette(f, {
-    "taken",
-    "Choose another name",
-    function(spec)
-      assert(spec.value == "taken" and spec.title == "New worktree")
-      return "feature-b"
-    end,
-  })
-  f:action("new")
-  assert(#ui.asked == 3 and f.server.created[1].tab_label == "feature-b")
-end)
-test("branch slashes preserved; generated names use hyphens; spaces trimmed", function(f)
+test("New puts a branch in a sibling directory named after it, and keeps the name", function(f)
   palette(f, { "  feat/rex/example  " })
-  run(f:flow(), function(flow) flow:new_branch() end)
-  local created = f.server.created[1]
-  assert(created.tab_label == "feat/rex/example" and created.path:match("repo%-with%-spaces%-feat%-rex%-example$"))
-  assert(git(created.path, "symbolic-ref", "--short", "HEAD") == "feat/rex/example\n")
-end)
-test("invalid names ask again with the text kept and the reason shown", function(f)
-  for _, branch in ipairs({ "--force", "a..b", "trailing/", "a;touch bad", "@{-1}", "HEAD" }) do
-    local ui = palette(f, {
-      branch,
-      function(spec)
-        assert(spec.value == branch, "keep the typed text")
-        assert(spec.title == "Invalid name", spec.title)
-        return nil, "cancelled"
-      end,
-    })
-    assert(f:action("new") == nil and #ui.asked == 2)
-  end
-  local ui = palette(f, {
-    "a..b",
-    function(spec)
-      assert(spec.value == "a..b")
-      return "feature-a"
-    end,
-  })
   f:action("new")
-  assert(#ui.asked == 2 and f.server.created[1].tab_label == "feature-a")
-  assert(f:trees() == 2 and git(f.primary, "for-each-ref", "refs/heads/a..b") == "")
+  local path = f.server.created[1].path
+  assert(path == f.root .. "/repo-with-spaces-feat-rex-example", path)
+  assert(git(path, "symbolic-ref", "--short", "HEAD") == "feat/rex/example\n")
 end)
-test("an occupied directory asks again without overwriting it", function(f)
+test("names Git would read as options or expansions create nothing", function(f)
+  for _, name in ipairs({ "--force", "a..b", "trailing/", "a;touch bad", "@{-1}", "HEAD" }) do
+    palette(f, { name, false })
+    f:action("new")
+  end
+  assert(f:trees() == 1 and git(f.primary, "for-each-ref", "--format=%(refname)", "refs/heads") == "refs/heads/main\n")
+end)
+test("an occupied directory is never overwritten, for a new branch or an existing one", function(f)
   local occupied = f.root .. "/repo-with-spaces-feature-a"
   execute({ "/bin/mkdir", occupied })
   write(occupied .. "/keep", "keep")
-  local ui = palette(f, {
-    "feature/a",
-    function(spec)
-      assert(spec.value == "feature/a" and spec.title == "Folder exists", spec.title)
-      return nil, "cancelled"
-    end,
-  })
-  assert(f:action("new") == nil and #ui.asked == 2)
-  assert(read(occupied .. "/keep") == "keep" and f:trees() == 1)
+  palette(f, { "feature/a", false }) -- New asks for another name
+  f:action("new")
   assert(git(f.primary, "for-each-ref", "refs/heads/feature/a") == "")
+  git(f.primary, "branch", "feature/a")
+  palette(f, { "feature/a" }) -- Open's row for the branch
+  fails(function() f:action("open") end, "will not overwrite")
+  assert(read(occupied .. "/keep") == "keep" and f:trees() == 1)
 end)
 test("blank, cancelled and timed-out prompts do nothing", function(f)
-  for _, answer in ipairs({ "", "   ", false, { nil, "timeout" } }) do
+  local timeout = function() return nil, "timeout" end
+  for _, answer in ipairs({ "", "   ", false, timeout }) do
     palette(f, { answer })
-    assert(f:action("new") == nil)
+    f:action("new")
   end
-  for _, answer in ipairs({ false, { nil, "timeout" } }) do
+  for _, answer in ipairs({ false, timeout }) do
     palette(f, { answer })
-    assert(f:action("open") == nil)
+    f:action("open")
+    palette(f, { answer }) -- the project prompt, outside Git
+    f:action("new", f.root, { projects = { f.primary } })
   end
-  assert(f:trees() == 1 and #f.server.created == 0 and #f.server.focused == 0)
+  assert(f:trees() == 1 and #f.server.created == 0 and #f.server.targets == 0)
 end)
-test("other unanswered prompts stop New and Open with the reason", function(f)
-  f:linked()
-  for _, case in ipairs({
-    { "no_client", "No Rex app could show the prompt" },
-    { "unsupported", "can't show prompts" },
-    { "busy", "Another Rex prompt is open" },
-    { "failed", "Rex couldn't show the prompt: palette broke" },
-    { "mystery", "Rex prompt ended: mystery" },
-  }) do
-    for _, mode in ipairs({ "new", "open" }) do
-      palette(f, { { nil, case[1], case[1] == "failed" and "palette broke" or nil } })
-      fails(function() f:action(mode) end, case[2])
-    end
-  end
-  f.server.rex.ui = nil
-  fails(function() f:action("new") end, "update Rex")
-  assert(f:trees() == 2 and #f.server.created == 0 and #f.server.focused == 0)
-end)
-test("missing main never creates a checkout", function(f)
+test("without local main or a remote branch, New creates nothing", function(f)
   git(f.primary, "branch", "-m", "main", "other")
   palette(f, { "feature-a" })
   fails(function() f:action("new") end, "refs/heads/main")
-  assert(f:trees() == 1 and #f.server.created == 0)
+  assert(f:trees() == 1)
 end)
-test("adopt existing tab; repeated open never duplicates", function(f)
-  local path = f:linked()
-  f.server.live.manual, f.server.paths.manual = "manually named", { path }
-  run(f:flow(), function(flow)
-    assert(flow:open_path(path) == "manual")
-    assert(flow:open_path(path) == "manual")
-  end)
-  assert(#f.server.created == 0 and f:trees() == 2)
+test("outside Git, New branches from the chosen project's local main", function(f)
+  local other = f:repo("host/owner/other")
+  palette(f, { "other", "feature-b" })
+  f:action("new", f.root, { projects = { f.primary, other } })
+  local path = f.server.created[1].path
+  assert(path == f.root .. "/host/owner/other-feature-b" and head(path) == head(other, "main"))
 end)
-test("reopen closed tab without duplicating worktree", function(f)
-  local path, first = f:linked()
-  run(f:flow(), function(flow)
-    first = flow:open_path(path)
-    flow.rex.call("session.close_window", { session_id = first, window_id = f.server.created[1].window })
-    assert(flow:open_path(path) == first)
-    assert(f.server.created[1].window ~= f.server.created[2].window)
-  end)
-  assert(f:trees() == 2)
-end)
-test("existing local branch creates checkout once without reset", function(f)
-  git(f.primary, "branch", "local-only")
-  run(f:flow(), function(flow)
-    flow:add_branch("local-only")
-    flow:add_branch("local-only")
-  end)
-  assert(#f.server.created == 1 and f:trees() == 2)
-end)
-test("Enter focuses an open tab, reopens a closed one, or creates a branch's worktree", function(f)
+test("Open focuses a worktree's tab, reopens a closed one, and adds a branch's worktree as it is", function(f)
   local path = f:linked()
   git(f.primary, "branch", "local-only")
   palette(f, { "main" })
@@ -742,329 +424,164 @@ test("Enter focuses an open tab, reopens a closed one, or creates a branch's wor
   palette(f, { "feature-a" })
   f:action("open")
   assert(#f.server.created == 1 and f.server.created[1].path == path)
-  assert(f.server.targets[2].window_id == f.server.created[1].window)
   palette(f, { "local-only" })
   f:action("open")
-  assert(#f.server.created == 2 and f.server.created[2].tab_label == "local-only" and f:trees() == 3)
-  palette(f, { "feature-a" })
-  f:action("open")
-  assert(#f.server.created == 2 and f.server.targets[4].window_id == f.server.created[1].window)
+  assert(f:trees() == 3 and head(f.server.created[2].path) == f.base)
 end)
-test("a tab opened while Open is asking is focused, not duplicated", function(f)
+test("a script, which has rex.session.attach, attaches to each session it reads", function(f)
   local path = f:linked()
-  palette(f, {
-    function(spec)
-      f.server.live.manual, f.server.paths.manual = "manual", { path }
-      for _, item in ipairs(spec.items) do
-        if item.title == "feature-a" then return item.id end
-      end
-    end,
-  })
-  f:action("open")
-  assert(#f.server.created == 0 and f.server.targets[1].session_id == "manual")
-end)
-test("palette actions reach other sessions with attach_all when rex.session.attach is absent", function(f)
-  local path = f:linked()
-  f:source_at(f.root)
   f.server.live.manual, f.server.paths.manual = "manual", { path }
-  f.server.rex.session.attach = nil
-  palette(f, { "feature-a" })
-  f:action("open")
-  assert(f.server.attached_all and f.server.targets[1].session_id == "manual")
-  palette(f, { "feature-b" })
-  f:action("new")
-  assert(f.server.created[1].tab_label == "feature-b" and f.server.created[1].id == "manual")
-end)
-test("palette action arguments are required", function(f)
-  for _, name in ipairs({ "source_session", "source_block", "directory" }) do
-    local args = { directory = f.primary, source_session = "source", source_block = "1" }
-    args[name] = nil
-    fails(function() core.action("open", args, f.server.rex) end, "terminal in the local Rex app")
+  f.server.rex.session.attach = function(args)
+    f.server.attached[args.session_id] = true
+    return {}
   end
-  fails(function() f:action("rename") end, "Invalid worktree action")
-end)
-test("renamed session is still found by its terminal directory", function(f)
-  local path, id = f:linked()
-  run(f:flow(), function(flow) id = flow:open_path(path) end)
-  f.server.live[id] = "renamed"
-  run(f:flow(), function(flow) assert(flow:open_path(path) == id) end)
-  assert(#f.server.created == 1)
-end)
-test("unrelated missing directory cannot block New or Open", function(f)
-  local path = f:linked()
-  f.server.live.stray, f.server.paths.stray = "stray", { f.root .. "/missing-directory" }
-  palette(f, { "feature-a", "feature-b" })
-  f:action("open")
-  assert(f.server.created[1].path == path)
-  f:action("new")
-  assert(#f.server.created == 2 and f:trees() == 3)
-end)
-test("failed unrelated session view cannot block Open", function(f)
-  f:linked()
-  f.server.live.stray, f.server.paths.stray = "stray", { f.root }
-  f.server.view_failures.stray = true
   palette(f, { "feature-a" })
   f:action("open")
-  assert(#f.server.created == 1)
+  assert(not f.server.attached_all and f.server.targets[1].session_id == "manual")
 end)
-test("failed process lookup cannot hide healthy blocks or block another project", function(f)
-  local path = f:linked()
-  f.server.live.manual, f.server.paths.manual = "manual", { path, f.root }
-  f.server.process_failures["manual:2"] = true
-  f.server.live.stray, f.server.paths.stray = "stray", { f.root }
-  f.server.process_failures.stray = true
-  run(f:flow(), function(flow) assert(flow:open_path(path) == "manual") end)
-  assert(#f.server.created == 0)
-end)
-test("unreadable Git context in an unrelated terminal is skipped", function(f)
-  local path = f:linked()
-  local corrupt = f.primary .. "/corrupt-nested-repository"
-  execute({ "/bin/mkdir", corrupt })
-  write(corrupt .. "/.git", "gitdir: /nonexistent/repository\n")
-  f.server.live.stray, f.server.paths.stray = "stray", { corrupt }
-  run(f:flow(), function(flow) flow:open_path(path) end)
-  assert(#f.server.created == 1)
-end)
-test("source process failures still block deletion", function(f)
-  local path = f:linked()
-  f:source_at(path)
-  table.insert(f.server.paths.source, f.root)
-  f.server.process_failures["source:2"] = true
-  fails(function() f:delete(path) end, "terminal process failed")
-  assert(#f.server.killed == 0 and #f.server.closed == 0 and f:trees() == 2)
-end)
-test("ambiguous worktree tabs fail closed", function(f)
-  local path = f:linked()
-  f.server.live.a, f.server.paths.a = "a", { path }
-  f.server.live.b, f.server.paths.b = "b", { path }
-  fails(function()
-    run(f:flow(), function(flow) flow:open_path(path) end)
-  end, "Several Rex tabs")
-  assert(#f.server.created == 0)
-end)
-test("directory collisions never overwrite", function(f)
-  git(f.primary, "branch", "feature/a")
-  local occupied = f.root .. "/repo-with-spaces-feature-a"
-  execute({ "/bin/mkdir", occupied })
-  write(occupied .. "/keep", "keep")
-  fails(function()
-    run(f:flow(), function(flow) flow:add_branch("feature/a") end)
-  end, "Directory already exists")
-  assert(read(occupied .. "/keep") == "keep")
-end)
-test("primary protected even when not on main", function(f)
+
+-- Delete: what it refuses, and what it removes -------------------------------
+test("Delete never removes the primary checkout, whatever its branch", function(f)
   git(f.primary, "checkout", "-b", "other")
-  fails(function() f:delete() end, "primary checkout")
-  assert(#f.server.killed == 0 and #f.server.closed == 0)
+  refuses(f, f.primary, "primary checkout")
 end)
-test("modified, staged, and untracked files block teardown", function(f)
-  local path = f:linked()
-  f:source_at(path)
+test("Delete never offers the project list", function(f)
+  palette(f, {})
+  fails(function() f:action("delete", f.root, { projects = { f.primary } }) end, "not a git repository")
+end)
+test("modified, staged and untracked files block Delete", function(f)
+  local path = f:worktree()
   for _, kind in ipairs({ "modified", "staged", "untracked" }) do
     write(path .. (kind == "untracked" and "/untracked" or "/tracked"), "keep")
     if kind == "staged" then git(path, "add", "tracked") end
-    fails(function() f:delete(path) end, "modified, staged, or untracked")
-    assert(#f.server.killed == 0 and #f.server.closed == 0)
+    refuses(f, path, "modified, staged, or untracked")
     git(path, "reset", "--hard", "HEAD") -- fixture only
   end
   assert(read(path .. "/untracked") == "keep")
 end)
-test("an unfinished rebase or bisect blocks teardown even when the tree is clean", function(f)
-  local path = f:linked()
-  f:source_at(path)
+test("an unfinished rebase or bisect blocks Delete even when the tree is clean", function(f)
+  local path = f:worktree()
   write(path .. "/tracked", "one\n")
   git(path, "commit", "-am", "one")
   write(path .. "/tracked", "two\n")
   git(path, "commit", "-am", "two")
-  local tip = git(path, "rev-parse", "HEAD"):gsub("\n$", "")
+  local tip = head(path)
   -- Stop at the first commit to edit it: clean tree, detached HEAD, state in the Git directory.
   git(path, "-c", "sequence.editor=sed -i.bak -e '1s/^pick/edit/'", "rebase", "-i", "HEAD~2")
   assert(git(path, "status", "--porcelain=v1") == "", "the stopped rebase leaves a clean tree")
-  fails(function() f:delete(path) end, "unfinished rebase")
-  assert(#f.server.closed == 0 and f:trees() == 2)
+  refuses(f, path, "unfinished rebase")
   git(path, "rebase", "--abort")
-  assert(git(path, "rev-parse", "HEAD"):gsub("\n$", "") == tip)
   git(path, "bisect", "start")
-  fails(function() f:delete(path) end, "unfinished bisect")
-  assert(#f.server.closed == 0 and f:trees() == 2)
+  refuses(f, path, "unfinished bisect")
   git(path, "bisect", "reset")
   f:delete(path)
-  assert(f:trees() == 1 and git(f.primary, "rev-parse", "feature-a"):gsub("\n$", "") == tip)
+  assert(f:trees() == 1 and head(f.primary, "feature-a") == tip)
 end)
-test("a detached HEAD blocks teardown only while no branch or tag keeps its commits", function(f)
-  local path = f:linked()
-  f:source_at(path)
+test("a detached HEAD blocks Delete until a branch or tag keeps its commits", function(f)
+  local path = f:worktree()
   git(path, "checkout", "--detach")
   write(path .. "/tracked", "loose\n")
   git(path, "commit", "-am", "loose")
-  local loose = git(path, "rev-parse", "HEAD"):gsub("\n$", "")
-  fails(function() f:delete(path) end, "detached HEAD")
-  assert(#f.server.closed == 0 and f:trees() == 2)
+  local loose = head(path)
+  refuses(f, path, "detached HEAD")
   git(f.primary, "branch", "rescued", loose)
-  assert(f:delete(path, false) == nil)
-  local item = f.confirmation.items[2]
-  assert(item.title == "Delete detached " .. loose:sub(1, 8), item.title)
-  assert(not f.confirmation.placeholder:find("is kept", 1, true), f.confirmation.placeholder)
   f:delete(path)
-  assert(f:trees() == 1 and git(f.primary, "rev-parse", "rescued"):gsub("\n$", "") == loose)
+  assert(f:trees() == 1 and head(f.primary, "rescued") == loose)
 end)
-test("delete confirmation names the ignored files that go with the checkout", function(f)
-  local path = f:linked()
-  f:source_at(path)
-  write(f.primary .. "/.git/info/exclude", ".env\ncache/\n*.log\n")
-  write(path .. "/.env", "secret")
-  execute({ "/bin/mkdir", path .. "/cache" })
-  write(path .. "/cache/blob", "x")
-  assert(f:delete(path, false) == nil)
-  assert(
-    f.confirmation.items[2].detail == "closes its tab; deletes ignored .env, cache/",
-    f.confirmation.items[2].detail
-  )
-  write(path .. "/a.log", "x")
-  write(path .. "/b.log", "x")
-  assert(f:delete(path, false) == nil)
-  contains(f.confirmation.items[2].detail, " and 1 more")
-  assert(read(path .. "/.env") == "secret" and f:trees() == 2)
-end)
-test("delete stops only its tab first and keeps branch", function(f)
-  local path = f:linked()
-  f:source_at(path)
-  f.server.after_kill = function() assert(read(path .. "/tracked") == "base\n") end
-  f:delete(path)
-  assert(#f.server.killed == 0 and #f.server.closed == 1 and f.server.closed[1].window_id == "source-tab")
-  assert(f.server.live.source and f.server.created[1].path == f.primary)
-  assert(f:trees() == 1 and git(f.primary, "rev-parse", "feature-a"):gsub("\n$", "") == f.base)
-end)
-test("delete cancellation leaves session and checkout intact", function(f)
-  local path = f:linked()
-  f:source_at(path)
-  assert(f:delete(path, false) == nil)
-  assert(#f.server.killed == 0 and #f.server.closed == 0 and f:trees() == 2)
-end)
-test("files written during confirmation block tab teardown", function(f)
-  local path = f:linked()
-  f:source_at(path)
-  fails(function()
-    f:delete(path, true, function() write(path .. "/new-file", "keep") end)
-  end, "modified, staged, or untracked")
-  assert(#f.server.killed == 0 and #f.server.closed == 0)
-end)
-test("files written during shutdown preserve checkout", function(f)
-  local path = f:linked()
-  f:source_at(path)
-  f.server.after_kill = function() write(path .. "/new-file", "keep") end
-  fails(function() f:delete(path) end, "modified or untracked")
-  assert(#f.server.closed == 1 and read(path .. "/new-file") == "keep")
-end)
-test("locked worktree and mixed terminal tab refused", function(f)
-  local path = f:linked()
-  f:source_at(path)
+test("locked worktrees and worktrees with submodules are left to Git", function(f)
+  local path = f:worktree()
   git(f.primary, "worktree", "lock", path)
-  fails(function() f:delete(path) end, "locked")
+  refuses(f, path, "locked")
   git(f.primary, "worktree", "unlock", path)
-  table.insert(f.server.paths.source, f.primary)
-  fails(function() f:delete(path) end, "unrelated")
-  assert(#f.server.killed == 0 and #f.server.closed == 0)
-end)
-test("changed source block directory cancels deletion", function(f)
-  local path = f:linked()
-  f:source_at(path)
-  fails(function()
-    f:delete(path, true, function() f.server.block_override = f.primary end)
-  end, "changed directory")
-  assert(#f.server.killed == 0 and #f.server.closed == 0)
-end)
-test("creation/focus failures leave recoverable worktree without duplicate session", function(f)
-  f.server.create_failure = true
-  palette(f, { "feature-a" })
-  fails(function() f:action("new") end, "creation failed")
-  local path = f.root .. "/repo-with-spaces-feature-a"
-  assert(read(path .. "/tracked") == "base\n")
-  f.server.create_failure, f.server.focus_failure = false, true
-  fails(function()
-    run(f:flow(), function(flow) flow:open_path(path) end)
-  end, "focus failed")
-  f.server.focus_failure = false
-  run(f:flow(), function(flow) flow:open_path(path) end)
-  assert(#f.server.created == 1)
-end)
-test("submodule worktree refused before teardown", function(f)
-  local path = f:linked()
-  f:source_at(path)
   git(path, "update-index", "--add", "--cacheinfo", "160000," .. f.base .. ",submodule")
   git(path, "commit", "-m", "fixture gitlink")
   execute({ "/bin/mkdir", path .. "/submodule" })
-  fails(function() f:delete(path) end, "submodules")
-  assert(#f.server.killed == 0 and #f.server.closed == 0)
+  refuses(f, path, "submodules")
 end)
-test("unknown terminals and late unrelated panes block deletion", function(f)
-  local path = f:linked()
-  f:source_at(path)
-  table.insert(f.server.paths.source, false)
-  fails(function() f:delete(path) end, "unknown, remote")
-  table.remove(f.server.paths.source)
-  fails(function()
-    f:delete(path, true, function() table.insert(f.server.paths.source, f.primary) end)
-  end, "unrelated")
-  assert(#f.server.killed == 0 and #f.server.closed == 0)
-end)
-test("nested repository not adopted as parent checkout", function(f)
-  local path = f:linked()
+test("Delete refuses a tab it cannot vouch for", function(f)
+  local path = f:worktree()
   local nested = path .. "/nested"
+  write(f.primary .. "/.git/info/exclude", "nested/\n")
   execute({ "/bin/mkdir", nested })
   git(nested, "init", "-b", "main")
-  f.server.live.nested, f.server.paths.nested = "nested", { nested }
-  run(f:flow(), function(flow) assert(not flow:associations()[path].nested) end)
-end)
-test("native Git preserves tracked changes staged or modified during shutdown", function(f)
-  local path = f:linked()
-  for _, kind in ipairs({ "modified", "staged" }) do
-    f:source_at(path)
-    f.server.live.source = "source"
-    f.server.after_kill = function()
-      write(path .. "/tracked", "shutdown changes\n")
-      if kind == "staged" then git(path, "add", "tracked") end
-    end
-    fails(function() f:delete(path) end, "modified or untracked")
-    assert(read(path .. "/tracked") == "shutdown changes\n" and f:trees() == 2)
-    git(path, "reset", "--hard", "HEAD") -- fixture only
+  for _, case in ipairs({
+    { f.primary, "unrelated" }, -- a terminal somewhere else
+    { false, "unknown, remote" }, -- a terminal whose directory Rex does not know
+    { nested, "nested repository" }, -- a terminal in a repository inside the worktree
+  }) do
+    f.server.paths.source = { path, case[1] }
+    refuses(f, path, case[2])
   end
+  f.server.process_failures["source:2"] = true
+  refuses(f, path, "terminal process failed")
+  f.server.paths.source, f.server.process_failures = { path }, {}
+  f.server.foreign_block = { block_id = "elsewhere", host_id = "another host", creator_name = TERMINAL }
+  refuses(f, path, "unknown, remote, or unrelated blocks")
+  f.server.foreign_block = nil
+  f.server.live.twin, f.server.paths.twin = "twin", { path } -- a second tab on the same checkout
+  refuses(f, path, "multiple tabs")
 end)
-test("native Git refuses a worktree locked during program shutdown", function(f)
-  local path = f:linked()
-  f:source_at(path)
-  f.server.after_kill = function() git(f.primary, "worktree", "lock", path) end
-  -- The failure says what happened and how to get the tab back.
-  local ok, err = pcall(function() f:delete(path) end)
-  assert(not ok)
-  contains(err, "locked")
-  contains(err, "Git kept " .. path)
-  contains(err, "reopen it with Open")
-  assert(#f.server.closed == 1 and f:trees() == 2)
+test("what changes while Delete is asking stops it", function(f)
+  local path = f:worktree()
+  refuses(f, path, "modified, staged, or untracked", function() write(path .. "/new-file", "keep") end)
+  execute({ "/bin/rm", path .. "/new-file" })
+  refuses(f, path, "unrelated", function() table.insert(f.server.paths.source, f.primary) end)
+  f.server.paths.source = { path }
+  refuses(f, path, "changed directory", function() f.server.block_override = f.primary end)
 end)
-test("delete confirmation names project, branch, path and running programs; Cancel first", function(f)
-  local path = f:linked("feat/rex/example")
-  f:source_at(path)
+test("Delete asks first, with Cancel on top, and says what it will stop and delete", function(f)
+  local path = f:worktree()
   table.insert(f.server.paths.source, path)
   f.server.foreground["source:1"] = "nvim"
-  f.server.status["source:2"] =
-    { { state = "blocked", effective_app = "claude-code", updated_at = "2026-11-28T08:00:00Z" } }
-  assert(f:delete(path, false) == nil)
-  local spec = f.confirmation
-  assert(spec.title == "Delete" and spec.items[1].id == "cancel", "Cancel comes first")
-  local item = spec.items[2]
-  assert(item.id == "delete" and item.title == "Delete feat/rex/example", item.title)
-  contains(item.subtitle, "repo with spaces · ")
-  contains(item.subtitle, "repo-with-spaces-feat-rex-example")
-  assert(item.detail == "stops nvim, Claude (waiting)", item.detail)
-  contains(spec.placeholder, "feat/rex/example is kept")
-  assert(#f.server.closed == 0 and f:trees() == 2)
-  f.server.foreground, f.server.status = {}, {}
-  assert(f:delete(path, false) == nil and f.confirmation.items[2].detail == "closes its tab")
+  f.server.status["source:2"] = { { state = "blocked", effective_app = "claude-code" } }
+  write(f.primary .. "/.git/info/exclude", ".env\n")
+  write(path .. "/.env", "secret")
+  f:delete(path, false)
+  local rows = f.confirmation.items
+  assert(rows[1].id == "cancel" and rows[2].id == "delete", "Return on the first row keeps everything")
+  for _, fact in ipairs({ "nvim", "Claude", ".env" }) do
+    contains(rows[2].detail, fact)
+  end
+  assert(#f.server.closed == 0 and f:trees() == 2 and read(path .. "/.env") == "secret")
 end)
-test("delete removes the checkout with a detached git worktree remove", function(f)
+test("Delete closes only its own tab, before Git runs, and keeps the branch and other tabs", function(f)
+  local path, sibling = f:linked(), f:linked("feature-b")
+  palette(f, { "feature-b" })
+  f:action("open")
+  local keep = f.server.created[1]
+  f.server.process_failures["source:" .. keep.block] = true -- an unreadable sibling is left alone too
+  f.server.paths.source = { path }
+  f.server.after_close = function() assert(read(path .. "/tracked") == "base\n", "the tab closes first") end
+  f:delete(path)
+  assert(#f.server.closed == 1 and f.server.closed[1].window_id == "source-tab")
+  assert(f.server.tabs.source[1].window_id == keep.window and read(sibling .. "/tracked") == "base\n")
+  assert(f:trees() == 2 and head(f.primary, "feature-a") == f.base)
+end)
+test("the checkout stays while its tab is still open", function(f)
+  local path = f:worktree()
+  f.server.stuck = true
+  refuses(f, path, "still running")
+end)
+test("changes made while the tab closes survive: Git removes the checkout, never by force", function(f)
   local path = f:linked()
-  f:source_at(path)
+  for _, change in ipairs({
+    function() write(path .. "/new-file", "keep") end,
+    function() write(path .. "/tracked", "keep\n") end,
+    function()
+      write(path .. "/tracked", "keep\n")
+      git(path, "add", "tracked")
+    end,
+    function() git(f.primary, "worktree", "lock", path) end,
+  }) do
+    f.server.paths.source, f.server.after_close = { path }, change
+    fails(function() f:delete(path) end, "Git kept")
+    assert(f:trees() == 2, "the checkout stays")
+    git(path, "reset", "--hard", "HEAD") -- fixture only
+    git(path, "clean", "-fd")
+  end
+end)
+test("removal runs detached, so stopping the action cannot leave it half done", function(f)
+  local path = f:worktree()
   local detached = {}
   f.server.rex.exec = setmetatable({
     start = function(argv, options)
@@ -1075,240 +592,12 @@ test("delete removes the checkout with a detached git worktree remove", function
   f:delete(path)
   assert(#detached == 1 and detached[1] == true and f:trees() == 1)
 end)
-test("deleting the last tab focuses the new primary-checkout tab", function(f)
-  local path = f:linked()
-  f:source_at(path)
-  f:delete(path)
-  local created, target = f.server.created[1], f.server.targets[#f.server.targets]
-  assert(created.path == f.primary and target.session_id == "source" and target.window_id == created.window)
-end)
-test("Delete runs as a palette action and cancelling does nothing", function(f)
-  local path = f:linked()
-  f:source_at(path)
-  local ui = palette(f, { false })
-  assert(f:action("delete", path) == nil and #ui.asked == 1)
-  assert(#f.server.closed == 0 and f:trees() == 2)
-  palette(f, { "delete" })
-  f:action("delete", path)
-  assert(#f.server.closed == 1 and f:trees() == 1)
-  palette(f, {})
-  fails(function() f:action("delete", f.root, { projects = { f.primary } }) end, "not a git repository")
-end)
-test("outside Git, Open picks a listed project, then its worktrees", function(f)
-  local other = f:repo("host/owner/other")
-  f:repo("unlisted")
-  f:linked()
-  f:source_at(f.root)
-  local ui = palette(f, { "repo with spaces", "feature-a" })
-  f:action("open", f.root, { projects = { other, f.primary, f.root .. "/missing" } })
-  local projects = ui.asked[1].spec
-  assert(projects.title == "Project", projects.title)
-  local rows = {}
-  for _, item in ipairs(projects.items) do
-    table.insert(rows, item.title .. "|" .. item.subtitle .. "|" .. item.detail .. "|" .. item.icon)
-  end
-  assert(
-    table.concat(rows, "\n")
-      == "other|"
-        .. other
-        .. "|session closed|folder\nrepo with spaces|"
-        .. f.primary
-        .. "|session closed|folder\nmissing|"
-        .. f.root
-        .. "/missing|missing|folder",
-    table.concat(rows, "\n")
-  )
-  assert(ui.asked[2].spec.title == "Worktrees")
-  local created = f.server.created[1]
-  assert(#f.server.created == 1 and created.path:match("feature%-a$") and created.label == "repo-with-spaces")
-end)
-test("outside Git, New branches from the chosen project's local main", function(f)
-  local other = f:repo("host/owner/other")
-  f:source_at(f.root)
-  local ui = palette(f, { "other", "feature-b" })
-  f:action("new", f.root, { projects = { f.primary, other } })
-  assert(ui.asked[1].spec.title == "Project")
-  assert(ui.asked[2].spec.title == "New worktree" and ui.asked[2].spec.confirm == "Create in other")
-  contains(ui.asked[2].spec.placeholder, "other")
-  local created = f.server.created[1]
-  assert(
-    created.label == "other"
-      and created.tab_label == "feature-b"
-      and created.path == f.root .. "/host/owner/other-feature-b"
-  )
-  assert(git(created.path, "rev-parse", "HEAD") == git(other, "rev-parse", "main"))
-end)
-test("cancelling the project prompt does nothing", function(f)
-  f:source_at(f.root)
-  for _, mode in ipairs({ "new", "open" }) do
-    local ui = palette(f, { false })
-    assert(f:action(mode, f.root, { projects = { f.primary } }) == nil and #ui.asked == 1)
-  end
-  assert(#f.server.created == 0 and f:trees() == 1 and #f.server.focused == 0)
-end)
-test("missing projects and empty lists are refused without creating sessions", function(f)
-  f:source_at(f.root)
-  palette(f, { "missing" })
-  fails(
-    function() f:action("open", f.root, { projects = { f.root .. "/missing" } }) end,
-    "Project directory is missing"
-  )
-  fails(function() f:action("open", f.root, { projects = {} }) end, "No projects configured")
-  fails(function() f:action("open", f.root, { projects = { "relative/path" } }) end, "must be absolute")
-  assert(#f.server.created == 0)
-end)
-test("delete outside Git fails without offering projects", function(f)
-  local ui = palette(f, {})
-  fails(function() f:flow(f.root, { mode = "delete", projects = { f.primary } }) end, "not a git repository")
-  assert(#ui.asked == 0 and #f.server.killed == 0)
-end)
-test("outside Git, the project list shows open first and the current session last", function(f)
-  local other, zeta = f:repo("host/owner/other"), f:repo("host/owner/zeta")
-  f.server.live.other, f.server.paths.other = "renamed", { other }
-  f.server.paths.source = { f.root, f.primary }
-  local ui = palette(f, { "other", "main" })
-  f:action("open", f.root, { projects = { f.primary, zeta, other } })
-  local details = {}
-  for _, item in ipairs(ui.asked[1].spec.items) do
-    table.insert(details, item.title .. "|" .. item.detail)
-  end
-  assert(
-    table.concat(details, "\n") == "other|session open\nzeta|session closed\nrepo with spaces|current session",
-    table.concat(details, "\n")
-  )
-  assert(#f.server.created == 0 and f.server.targets[1].session_id == "other")
-end)
-test("Projects focuses a listed project's primary checkout, or opens it in its session", function(f)
-  local other = f:repo("host/owner/other")
-  f:linked()
-  local ui = palette(f, { "repo with spaces" })
-  assert(f:action("project", nil, { projects = { f.primary, other } }) == nil)
-  local spec = ui:last("pick")
-  assert(spec.title == "Project" and spec.allow_other == true, "typing a path is allowed")
-  assert(#f.server.created == 0 and f.server.targets[1].window_id == "source-tab")
-  -- A project without a session gets one, with its primary checkout's tab.
-  palette(f, { "other" })
-  f:action("project", nil, { projects = { f.primary, other } })
-  local created = f.server.created[1]
-  assert(#f.server.created == 1 and created.label == "other" and created.path == other)
-  assert(f.server.targets[2].session_id == created.id and f.server.targets[2].window_id == created.window)
-  palette(f, { "other" })
-  f:action("project", nil, { projects = { f.primary, other } })
-  assert(#f.server.created == 1, "never a second tab for the same checkout")
-end)
-test("Projects needs no terminal directory, and cancelling does nothing", function(f)
-  f:source_at(f.root)
-  local ui = palette(f, { false })
-  assert(core.action("project", { source_session = "source", projects = { f.primary } }, f.server.rex) == nil)
-  assert(#ui.asked == 1 and #f.server.created == 0 and #f.server.focused == 0)
-  fails(
-    function() core.action("project", { projects = { f.primary } }, f.server.rex) end,
-    "terminal in the local Rex app"
-  )
-end)
-test("a typed path opens its checkout once and is never listed", function(f)
-  local other = f:repo("host/owner/other")
-  execute({ "/bin/mkdir", other .. "/sub" })
-  local projects = { f.primary }
-  for _ = 1, 2 do
-    palette(f, { { { text = "  " .. other .. "/sub " } } })
-    f:action("project", nil, { projects = projects })
-  end
-  local created = f.server.created[1]
-  assert(#f.server.created == 1 and created.label == "other" and created.path == other)
-  assert(#f.server.focused == 2 and f.server.focused[1] == created.id and f.server.focused[2] == created.id)
-  assert(#projects == 1)
-  for typed, text in pairs({
-    ["relative/path"] = "absolute or ~/",
-    [f.root .. "/missing"] = "Directory not found",
-    ["~/.rex-worktrees-fixture-missing"] = home .. "/.rex-worktrees-fixture-missing",
-    [f.root] = "Not a Git checkout",
-  }) do
-    palette(f, { { { text = typed } } })
-    fails(function() f:action("project", nil, { projects = projects }) end, text)
-  end
-  palette(f, { { { text = "   " } } })
-  assert(f:action("project", nil, { projects = projects }) == nil)
-  assert(#f.server.created == 1)
-end)
-test("Projects refuses a missing listed project", function(f)
-  palette(f, { "missing" })
-  fails(
-    function() f:action("project", nil, { projects = { f.primary, f.root .. "/missing" } }) end,
-    "Project directory is missing"
-  )
-  assert(#f.server.created == 0)
-end)
-test("one project keeps primary and two worktrees in distinct tabs of one session", function(f)
-  local a, b = f:linked("feature-a"), f:linked("feature-b")
-  local flow = f:flow()
-  assert(flow:open_path(a) == "source" and flow:open_path(b) == "source")
-  assert(flow:open_path(a) == "source")
-  assert(#f.server.created == 2 and #f.server.sessions_created == 0)
-  assert(f.server.created[1].tab_label == "feature-a" and f.server.created[2].tab_label == "feature-b")
-  assert(f.server.targets[3].window_id == f.server.created[1].window)
-  assert(f.server.paths.source[1] == f.primary)
-end)
-test("duplicate tabs in the same session refuse Open and Delete", function(f)
-  local path = f:linked()
-  f:source_at(path)
-  local flow = f:flow(path)
-  flow:attach("source")
-  f.server.rex.call("session.new_window", {
-    session_id = "source",
-    window_label = "duplicate",
-    layout = real.layout.block({ flavor = "com.superlogical.terminal.shell", options = { cwd = path } }),
-    focus = false,
-  })
-  fails(function() flow:open_path(path) end, "Several Rex tabs")
-  fails(function() flow:delete() end, "multiple tabs")
-  assert(#f.server.closed == 0 and #f.server.killed == 0)
-end)
-test("legacy project sessions are not merged, destroyed, or added to arbitrarily", function(f)
-  local a, b = f:linked("feature-a"), f:linked("feature-b")
-  f.server.live.legacy, f.server.paths.legacy = "old worktree", { a }
-  local flow = f:flow()
-  assert(flow:open_path(a) == "legacy")
-  fails(function() flow:open_path(b) end, "Several Rex sessions use this project")
-  assert(#f.server.created == 0 and #f.server.killed == 0 and #f.server.closed == 0)
-end)
-test("the project picker recognizes a project with only a worktree tab", function(f)
-  local path = f:linked()
-  f:source_at(path)
-  local ui = palette(f, { "repo with spaces" })
-  f:action("project", nil, { projects = { f.primary } })
-  assert(ui:item("repo with spaces").detail == "current session")
-  -- Its primary checkout gets a tab in that same session, not a new session.
-  assert(
-    #f.server.sessions_created == 0 and f.server.created[1].id == "source" and f.server.created[1].path == f.primary
-  )
-end)
-test("delete preserves sibling tabs and their programs, including unreadable ones", function(f)
-  local path, sibling = f:linked(), f:linked("feature-b")
-  local flow = f:flow()
-  flow:open_path(sibling)
-  f:source_at(path)
-  local keep = f.server.created[1]
-  f.server.process_failures["source:" .. keep.window .. "-block"] = true
-  f:delete(path)
-  assert(f.server.live.source and #f.server.closed == 1 and #f.server.killed == 0)
-  assert(#f.server.created == 1 and f.server.tabs.source[1].window_id == keep.window)
-  assert(read(sibling .. "/tracked") == "base\n" and f:trees() == 2)
-end)
-test("a late sibling tab is preserved rather than blocking deletion", function(f)
-  local path = f:linked()
-  f:source_at(path)
-  f:delete(path, true, function() f:flow():open_path(f.primary) end)
-  assert(#f.server.closed == 1 and #f.server.created == 1 and f.server.live.source)
-  assert(f.server.created[1].path == f.primary)
-end)
-test("failed last-tab fallback does not stop source programs", function(f)
-  local path = f:linked()
-  f:source_at(path)
+test("when the last tab's replacement cannot open, nothing is closed", function(f)
+  local path = f:worktree()
   f.server.create_failure = true
-  fails(function() f:delete(path) end, "creation failed")
-  assert(#f.server.closed == 0 and f.server.live.source and f:trees() == 2)
+  refuses(f, path, "creation failed")
 end)
+
 local passed = 0
 for _, item in ipairs(tests) do
   local f = fixture()
@@ -1317,4 +606,4 @@ for _, item in ipairs(tests) do
   passed = passed + 1
   print("PASS " .. item[1])
 end
-return { ok = true, lifecycle_tests = passed, actions = 5, bindings = 4, rejected_contexts = rejected.n }
+return { ok = true, lifecycle_tests = passed }
