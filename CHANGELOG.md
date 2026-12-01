@@ -6,6 +6,8 @@ test transcripts and intermediate fixes live in `git log`; entries through
 
 ## 202612
 
+- 20261202: Claude Code starts on Fable 5.2 at `xhigh` effort, in the VM and in
+  the Mac CLI. Opus keeps its saved `xhigh` for `/model opus`.
 - 20261201: Agent VMs take their identity rules and Git settings from
   `git/.config/git/config`: a new identity is one more
   `includeIf "gitdir:<directory>/"` entry there, and a Git setting added on the
