@@ -3,9 +3,9 @@
 //
 // The choice is one line in $XDG_STATE_HOME/hrmnjt-dev/theme. Zsh rereads it
 // at each prompt (fzf, Glow, Lazygit, Starship); Neovim and the Claude VM
-// launcher read it at start. Switching also links Ghostty's overlay and, on
-// macOS, sets dark mode, the accent colour, the wallpaper and live AeroSpace
-// borders. See THEMES.md.
+// launcher read it at start. Switching also links Ghostty's overlay, sets
+// Zed's theme and, on macOS, sets dark mode, the accent colour, the wallpaper
+// and live AeroSpace borders. See THEMES.md.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -23,12 +23,14 @@ const THEMES = {
     active: "0xfffabd2f",
     inactive: "0x80665c54",
     wallpaper: "pink-floyd-gruvbox-dark.jpg",
+    zed: "Gruvbox Dark Hard",
   },
   nord: {
     accent: "4",
     active: "0xff88c0d0",
     inactive: "0x804c566a",
     wallpaper: "dota-2-nord-dark.jpg",
+    zed: "Nord Dark",
   },
 };
 type Theme = keyof typeof THEMES;
@@ -90,6 +92,7 @@ function apply(theme: Theme): void {
     } else console.log("Ghostty: removed the Nord overlay");
   }
 
+  console.log(`Zed: ${zed(theme)}`);
   if (process.platform === "darwin") appearance(theme);
   else console.log("macOS appearance: skipped (not macOS)");
 
@@ -97,6 +100,32 @@ function apply(theme: Theme): void {
 Next: reload Ghostty (Cmd+Shift+,) and run Apply Appearance Preferences in
 Rex's command palette. Open shells switch at their next prompt, and Neovim
 and claude when they next start; pick the theme in Pi's settings.`);
+}
+
+// Zed rewrites its settings itself, so they are a file of its own in
+// ~/.config/zed, started from the tracked template, and only the dark theme's
+// name is changed here. A link there that still leads to a file is not Zed's
+// own settings and is left alone. Returns what happened.
+export function zed(theme: Theme, home = os.homedir()): string {
+  const settings = path.join(home, ".config/zed/settings.json");
+  const template = path.join(home, ".config/zed/settings.template.json");
+  if (!fs.existsSync(settings)) {
+    if (!fs.existsSync(template)) return `skipped (${template} missing; run 'just stowall')`;
+    fs.rmSync(settings, { force: true }); // a dead link, from when the settings were tracked
+    fs.copyFileSync(template, settings);
+  } else if (lstat(settings)?.isSymbolicLink()) {
+    return `skipped (${settings} is a link, not Zed's own file; remove it and run this again)`;
+  }
+  const before = fs.readFileSync(settings, "utf8");
+  const name = JSON.stringify(THEMES[theme].zed);
+  const after = before.replace(
+    /("theme"\s*:\s*\{[^{}]*?"dark"\s*:\s*)"(?:[^"\\]|\\.)*"/,
+    (_, start) => start + name,
+  );
+  if (after === before && !before.includes(`"dark": ${name}`))
+    return `skipped (no "theme": { "dark": ... } entry in ${settings}; pick ${name} in Zed)`;
+  if (after !== before) fs.writeFileSync(settings, after);
+  return `${THEMES[theme].zed} in ${settings}`;
 }
 
 function appearance(theme: Theme): void {
@@ -119,11 +148,14 @@ function appearance(theme: Theme): void {
   } else console.log("Borders: not running; AeroSpace starts them with this theme");
 }
 
-const name = process.argv[2] ?? "";
-if (name === "") console.log(selected());
-else if (isTheme(name)) apply(name);
-else if (name === "-h" || name === "--help") console.log(USAGE);
-else {
-  console.error(USAGE);
-  process.exit(2);
+// Nothing runs when a test imports this file for one of its functions.
+if (import.meta.main) {
+  const name = process.argv[2] ?? "";
+  if (name === "") console.log(selected());
+  else if (isTheme(name)) apply(name);
+  else if (name === "-h" || name === "--help") console.log(USAGE);
+  else {
+    console.error(USAGE);
+    process.exit(2);
+  }
 }

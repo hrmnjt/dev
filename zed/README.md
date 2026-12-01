@@ -1,24 +1,25 @@
 # Zed configuration
 
-This package contains the personal Zed editor settings.
-
 ```text
-zed/.config/zed/settings.json -> ~/.config/zed/settings.json
+zed/.config/zed/settings.template.json -> ~/.config/zed/settings.template.json
 ```
 
-The configuration uses Zed's built-in classic Gruvbox Dark Hard theme (no
-extension required), JetBrains Mono Nerd Font, Vim mode, 80/120-column wrap
-guides, and matching editor and terminal font sizes. Telemetry is disabled,
-CLI opens create new windows, and worktrees are trusted automatically. Zed
-stays on Gruvbox after `just theme nord`; it has no built-in Nord, and its
-theme lives in this tracked file ([Themes](../THEMES.md)).
+Zed rewrites its settings whenever you change one in the app, so
+`~/.config/zed/settings.json` is a file of Zed's own and this package tracks
+only the template it starts from: JetBrains Mono Nerd Font, Vim mode,
+80/120-column wrap guides, matching editor and terminal font sizes, no
+telemetry, new windows from the CLI, trusted worktrees, and the `nord`
+extension installed automatically.
 
-Install and deploy from the repository root:
+`just theme gruvbox` or `just theme nord` creates the settings from the
+template when Zed has none, and sets the dark theme in them: built-in
+Gruvbox Dark Hard, or Nord Dark from the extension ([Themes](../THEMES.md)).
+It changes nothing else, and Zed reloads the file by itself.
 
 ```bash
 brew bundle install
 just stowall
+just theme nord   # or gruvbox
 ```
 
-Zed normally reloads settings after the file changes; restart it if a setting is
-not applied immediately.
+A setting you want on every machine goes into the template by hand.

@@ -10,6 +10,10 @@ test transcripts and intermediate fixes live in `git log`; entries through
   `git/.config/git/config`: a new identity is one more
   `includeIf "gitdir:<directory>/"` entry there, and a Git setting added on the
   Mac applies in the guest too.
+- 20261202: Zed follows `just theme`: Gruvbox Dark Hard or Nord Dark. Its
+  settings are now Zed's own file in `~/.config/zed`, started from the tracked
+  `settings.template.json`, so changing a setting in Zed no longer edits the
+  repository.
 
 ## 202611
 
