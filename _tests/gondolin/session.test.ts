@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { execFileSync, spawnSync } from "node:child_process";
 import { X509Certificate } from "node:crypto";
 import { createSession } from "../../gondolin/.config/gondolin/session.ts";
+import { probeAccess, trustCa } from "../../gondolin/.config/gondolin/guest/boot.ts";
 import { imageSpec } from "../../gondolin/.config/gondolin/image.ts";
 import { launchOptions } from "../../gondolin/.config/gondolin/cli.ts";
 import { loadGondolin } from "../../gondolin/.config/gondolin/sdk.ts";
@@ -101,6 +102,20 @@ function mock(
   };
 }
 
+// The one root command after the clock: guest/boot.ts with its plan.
+const bootCall = f => f.calls.find(c => c.command?.[3] === "boot");
+const bootPlan = f => JSON.parse(bootCall(f).command[4]);
+// Stands in for agent-enter: the same program, run as the test's own user.
+const asSelf = (argv: string[], input?: Buffer) => {
+  const result = spawnSync(argv[0], argv.slice(1), {
+    encoding: "utf8",
+    input,
+    stdio: [input ? "pipe" : "ignore", "pipe", "pipe"],
+    timeout: 10000,
+  });
+  return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
+};
+
 test("one explicit VM per session, exact mounts, guest-only bash, loopback opt-in previews and cleanup", async t => {
   const f = mock(t);
   const session = await createSession(
@@ -121,7 +136,7 @@ test("one explicit VM per session, exact mounts, guest-only bash, loopback opt-i
   assert.deepEqual(spec.tcp.hosts, { "clipboard.agent.internal:18765": "127.0.0.1:9876" });
   assert.ok(!Object.keys(spec.vfs.mounts).includes(os.homedir()));
   assert.equal(spec.vfs.mounts["/etc/agent-config"].readonly, true);
-  assert.ok(f.calls.some(c => c.command?.[0] === "/usr/bin/bindfs"));
+  assert.ok(bootCall(f), "the guest is booted before the session is handed over");
   assert.deepEqual(f.calls.find(c => c.routes).routes, [
     { prefix: "/", port: 3000, stripPrefix: true },
   ]);
@@ -172,25 +187,26 @@ test("Pi gets docs and output mount but no clipboard service, preview or host en
   await session.close();
 });
 
-test("bindfs tolerates Gondolin's binds, Git excludes are read-only and Claude state is seeded once", async t => {
+test("boot re-exports exactly the mounts, Git excludes are read-only and Claude state is seeded once", async t => {
   const f = mock(t),
     cwd = path.join(f.root, "workspace");
   const session = await createSession({ agent: "claude", cwd }, f.deps);
-  const binds = f.calls.filter(c => c.command?.[0] === "/usr/bin/bindfs");
-  assert.ok(binds.length > 0 && binds.every(c => c.command.includes("allow_other,nonempty")));
-  // The macOS image build drops setuid bits; boot restores the recorded modes,
-  // and apt/debconf keep /var/cache and /var/log on the disposable root disk.
-  const restore = f.calls.findIndex(c => c.command?.[2]?.includes("< /etc/agent-image-modes"));
-  assert.ok(
-    restore > f.calls.indexOf(binds.at(-1)) &&
-      !f.calls[restore].command.includes("/usr/local/bin/agent-enter"),
+  // The tracked boot script runs as root, not through agent-enter, and
+  // re-exports to the agent every path the VM was given and no other.
+  const boot = bootCall(f);
+  assert.equal(boot.command[0], "/usr/local/bin/node");
+  assert.equal(boot.opts.env, undefined, "root stage");
+  assert.equal(
+    String(boot.opts.stdin),
+    fs.readFileSync("gondolin/.config/gondolin/guest/boot.ts", "utf8"),
   );
+  assert.deepEqual(
+    bootPlan(f).project.mounts.toSorted(),
+    Object.keys(f.specs[0].vfs.mounts).toSorted(),
+  );
+  assert.equal(bootPlan(f).project.workspace, session.project.workspace);
+  // apt/debconf keep /var/cache and /var/log on the disposable root disk.
   assert.deepEqual(f.specs[0].tmpfs, { "/tmp": {}, "/var/tmp": {}, "/root": { mode: "0700" } });
-  const hostnameSetup = f.calls.find(c => c.command?.[2]?.startsWith("hostname "));
-  assert.match(
-    hostnameSetup.command[2],
-    /^hostname claude-vm && .*localhost.*127\.0\.1\.1\\t%s\\n' claude-vm >> \/etc\/hosts$/,
-  );
   const config = f.specs[0].vfs.mounts["/etc/agent-config"];
   const read = async file => {
     const handle = await config.open(file, "r");
@@ -295,48 +311,27 @@ test("guest clock follows the Mac from boot and, for Claude, through Mac sleep",
 });
 
 test("guest local time follows config.json's timezone from boot, without a rebuild", async t => {
-  const zoneCall = f => f.calls.find(c => c.command?.[3] === "timezone");
   for (const agent of ["claude", "pi"]) {
     const f = mock(t);
     const session = await createSession({ agent, cwd: path.join(f.root, "workspace") }, f.deps);
-    const zone = zoneCall(f);
-    assert.deepEqual(zone.command.slice(3), ["timezone", "Asia/Dubai"]);
-    assert.equal(zone.opts?.env, undefined, "root stage");
-    assert.equal(f.calls.indexOf(zone), 1, "right after the clock, before any agent process");
+    assert.equal(bootPlan(f).timezone, "Asia/Dubai");
+    assert.equal(
+      f.calls.indexOf(bootCall(f)),
+      1,
+      "right after the clock, before any agent process",
+    );
     assert.equal(f.specs[0].env.TZ, "Asia/Dubai");
     await session.bash("date", session.project.cwd);
     assert.equal(f.calls.at(-1).opts.env.TZ, "Asia/Dubai");
     await session.close();
   }
-  // The stage's own script, against a temporary zoneinfo and /etc.
-  const f = mock(t);
-  await (await createSession({ agent: "pi", cwd: path.join(f.root, "workspace") }, f.deps)).close();
-  const { command } = zoneCall(f),
-    zoneinfo = path.join(f.root, "zoneinfo"),
-    etc = path.join(f.root, "etc");
-  fs.mkdirSync(path.join(zoneinfo, "Asia"), { recursive: true });
-  fs.mkdirSync(etc);
-  fs.writeFileSync(path.join(zoneinfo, "Asia/Dubai"), "TZif");
-  const script = command[2]
-    .replaceAll("/usr/share/zoneinfo", zoneinfo)
-    .replaceAll("/etc/", etc + "/");
-  const boot = name => spawnSync("bash", ["-c", script, "timezone", name], { encoding: "utf8" });
-  const linked = boot("Asia/Dubai");
-  assert.equal(linked.status, 0, linked.stderr);
-  assert.equal(fs.readlinkSync(path.join(etc, "localtime")), path.join(zoneinfo, "Asia/Dubai"));
-  assert.equal(fs.readFileSync(path.join(etc, "timezone"), "utf8"), "Asia/Dubai\n");
-  const unknown = boot("Mars/Olympus");
-  assert.equal(unknown.status, 1);
-  assert.match(unknown.stderr, /no zoneinfo for Mars\/Olympus/);
-  assert.equal(
-    fs.readlinkSync(path.join(etc, "localtime")),
-    path.join(zoneinfo, "Asia/Dubai"),
-    "an unknown zone changes nothing",
-  );
   // A zone missing from the image stops launch like every other stage.
   const missing = mock(t, {
+    // As the boot script reports it: the stage's name, then why.
     guestResult: c =>
-      c[3] === "timezone" ? { exitCode: 1, stderr: "no zoneinfo for Asia/Dubai\n" } : undefined,
+      c[3] === "boot"
+        ? { exitCode: 1, stderr: "boot stage: guest timezone setup\nno zoneinfo for Asia/Dubai\n" }
+        : undefined,
   });
   await assert.rejects(
     createSession({ agent: "claude", cwd: path.join(missing.root, "workspace") }, missing.deps),
@@ -350,7 +345,7 @@ test("guest local time follows config.json's timezone from boot, without a rebui
     await createSession({ agent: "pi", cwd: path.join(utc.root, "workspace") }, utc.deps)
   ).close();
   assert.equal(utc.specs[0].env.TZ, "UTC");
-  assert.deepEqual(zoneCall(utc).command.slice(3), ["timezone", "UTC"]);
+  assert.equal(bootPlan(utc).timezone, "UTC");
   for (const timezone of [
     "../../etc/passwd",
     "/etc/localtime",
@@ -374,40 +369,14 @@ test("guest local time follows config.json's timezone from boot, without a rebui
   }
 });
 
-const CA = "/etc/gondolin/mitm/ca.crt";
-const trustCalls = f => f.calls.filter(c => c.command?.includes(CA));
-
-test("each boot trusts Gondolin's CA in the agent's NSS database: root reads it, UID 1000 writes it", async t => {
-  for (const agent of ["claude", "pi"]) {
-    const f = mock(t);
-    await (await createSession({ agent, cwd: path.join(f.root, "workspace") }, f.deps)).close();
-    const trust = trustCalls(f);
-    assert.equal(trust.length, 1, agent);
-    // Root's shell opens the root-only CA; agent-enter drops to UID 1000 for certutil.
-    const { command } = trust[0];
-    assert.deepEqual(command.slice(0, 2), ["/bin/bash", "-c"]);
-    assert.equal(
-      command[2],
-      'exec /usr/local/bin/agent-enter /bin/bash -c "$1" nss-trust "$2" < "$3"',
-    );
-    assert.deepEqual(command.slice(-2), ["/home/agent/.pki/nssdb", CA]);
-    const probes = f.calls.findIndex(
-      c => c.command?.[0] === "/usr/local/bin/agent-enter" && c.command.at(-2) === "probe",
-    );
-    assert.ok(
-      probes >= 0 && f.calls.indexOf(trust[0]) > probes,
-      "runs once the probes confirm the agent can write $HOME",
-    );
-  }
-});
-
 test("a failed CA import stops launch with certutil's output and cleans up", async t => {
   const f = mock(t, {
     guestResult: command =>
-      command.includes(CA)
+      command[3] === "boot"
         ? {
             exitCode: 255,
-            stderr: "certutil: could not authenticate to token NSS Certificate DB.\n",
+            stderr:
+              "boot stage: Chromium CA trust\ncertutil: could not authenticate to token NSS Certificate DB.\n",
           }
         : undefined,
   });
@@ -428,16 +397,16 @@ test("the NSS import creates the database once and replaces a changed CA by name
     return;
   }
   const f = mock(t);
-  await (await createSession({ agent: "pi", cwd: path.join(f.root, "workspace") }, f.deps)).close();
-  // Root's exact command without the privilege drop, against temporary homes.
-  const [{ command }] = trustCalls(f),
-    drop = "/usr/local/bin/agent-enter ";
-  assert.ok(command[2].includes(drop));
-  const boot = (db, ca) =>
-    spawnSync("bash", ["-c", command[2].replace(drop, ""), ...command.slice(3, -2), db, ca], {
-      encoding: "utf8",
-      timeout: 10000,
-    });
+  // The boot script's own stage without the privilege drop, against temporary
+  // homes. A certutil that waits for a password is cut off after ten seconds.
+  const boot = (db, ca) => {
+    try {
+      trustCa(asSelf, db, ca);
+      return { status: 0, stderr: "" };
+    } catch (error) {
+      return { status: 1, stderr: String(error.message) };
+    }
+  };
   const issue = name => {
     const file = path.join(f.root, name + ".pem");
     execFileSync(
@@ -492,14 +461,37 @@ test("the NSS import creates the database once and replaces a changed CA by name
     return dir;
   };
   const raced = boot(initialized("raced", "--empty-password"), first);
-  assert.equal(raced.error, undefined, "no prompt");
   assert.equal(raced.status, 0, raced.stderr);
   const password = path.join(f.root, "password");
   fs.writeFileSync(password, "fixture-password\n");
-  const refused = boot(initialized("locked", "-f", password), first);
-  assert.equal(refused.error, undefined, "fails instead of hanging");
-  assert.notEqual(refused.status, 0);
+  const started = Date.now();
+  assert.notEqual(boot(initialized("locked", "-f", password), first).status, 0);
+  assert.ok(Date.now() - started < 9000, "fails instead of waiting for a password");
   assert.notEqual(boot(db, path.join(f.root, "missing.pem")).status, 0);
+});
+
+test("the boot probes pass only while the read-only paths refuse the agent's writes", t => {
+  if (process.getuid() === 0) return t.skip("root ignores file modes");
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "agent-vm-probes-"));
+  const [workspace, home, config, pi] = ["workspace", "home", "config", "pi"].map(name => {
+    fs.mkdirSync(path.join(root, name));
+    return path.join(root, name);
+  });
+  t.after(() => {
+    for (const directory of [workspace, config, pi]) fs.chmodSync(directory, 0o755);
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  for (const directory of [config, pi]) fs.chmodSync(directory, 0o555);
+  const uid = String(process.getuid());
+  const probe = (changes = {}) =>
+    probeAccess(asSelf, { uid, writable: [workspace, home], readOnly: [config, pi], ...changes });
+  probe();
+  assert.throws(() => probe({ uid: "1000000" }), /runs as UID/);
+  fs.chmodSync(pi, 0o755);
+  assert.throws(() => probe(), /can write .*pi, which must be read-only/);
+  fs.chmodSync(pi, 0o555);
+  fs.chmodSync(workspace, 0o555);
+  assert.throws(() => probe(), /cannot use .*workspace/);
 });
 
 test("Pi file writes run as the guest's non-root user and report guest errors", async t => {
@@ -538,8 +530,8 @@ test("setup-token is a throwaway VM with no mounts, state, supplied credentials 
   // No host mounts, but a VFS so Gondolin can inject its TLS interception CA.
   assert.deepEqual(f.specs[0].vfs.mounts, {});
   assert.equal(f.specs[0].tcp, undefined);
-  assert.ok(!f.calls.some(c => c.command?.[0] === "/usr/bin/bindfs"));
-  assert.equal(trustCalls(f).length, 0, "no guest home to hold an NSS database");
+  // The boot script gets no project: nothing to re-export, no home for state or an NSS database.
+  assert.deepEqual(bootPlan(f), { timezone: "Asia/Dubai" });
   assert.equal(f.specs[0].env.GH_TOKEN, undefined);
   assert.equal(session.state, undefined);
   assert.equal(fs.existsSync(path.join(f.root, "state")), false);

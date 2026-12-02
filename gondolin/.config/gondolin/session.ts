@@ -31,20 +31,6 @@ type Dependencies = {
 };
 type Abortable = { signal?: AbortSignal };
 
-// Chromium ignores the system CA bundle and reads trust from the user's NSS
-// database ($1), here fed Gondolin's CA on stdin. The guest home is shared host
-// state: create the database once (a parallel first boot may win the race), then
-// replace the entry by name, since NSS refuses a changed CA under an existing
-// name. `-f /dev/null` answers NSS password prompts: without it, -N on an
-// existing database loops forever with no terminal. Only -A reads stdin.
-const NSS_TRUST = `set -euo pipefail
-umask 077
-db=$1
-mkdir -p "$db"
-[ -e "$db/cert9.db" ] || certutil -N --empty-password -f /dev/null -d "sql:$db" </dev/null || [ -e "$db/cert9.db" ]
-certutil -D -n gondolin-mitm-ca -f /dev/null -d "sql:$db" </dev/null 2>/dev/null || true
-certutil -A -n gondolin-mitm-ca -t C,, -f /dev/null -d "sql:$db"`;
-
 // The command that sets the guest's clock to the Mac's.
 const setClock = () => ["/bin/date", "-u", "-s", "@" + (Date.now() / 1000).toFixed(3)];
 
@@ -288,6 +274,11 @@ async function bootGuest(
     signal?.throwIfAborted();
     const result = await vm.exec(command, { signal, ...opts });
     if (result.exitCode !== 0) {
+      // The boot script puts the stage that failed on its first line.
+      let stderr = String(result.stderr ?? "");
+      const named = /^boot stage: (.*)\n?/.exec(stderr);
+      if (named) [stage, stderr] = [named[1], stderr.slice(named[0].length)];
+      const streams = { stderr, stdout: result.stdout };
       // Only setup-command output, never SDK exceptions/requests or env dumps.
       // Redact before truncation so a boundary cannot expose a partial token.
       const sensitive = [
@@ -302,8 +293,8 @@ async function bootGuest(
         return JSON.stringify(text.length > limit ? "[truncated] " + text.slice(-limit) : text);
       };
       const output = ["stderr", "stdout"]
-        .filter(stream => result[stream])
-        .map(stream => `${stream}: ${diagnostic(result[stream])}`);
+        .filter(stream => streams[stream])
+        .map(stream => `${stream}: ${diagnostic(streams[stream])}`);
       throw new Error(
         `Guest initialization failed during ${diagnostic(stage, 256)} (exit ${result.exitCode}; no host fallback).${output.length ? "\n" + output.join("\n") : ""}`,
       );
@@ -317,73 +308,30 @@ async function bootGuest(
   // and re-syncs the guest clock only when an idle VM resumes. Mac sleep leaves
   // a busy guest behind, failing HTTPS to newly seen hosts and apt's date checks.
   await checked("guest clock sync", setClock());
-  // The image stays on UTC; local time comes from config.json, so changing it needs no rebuild.
-  await checked("guest timezone setup", [
-    "/bin/bash",
-    "-c",
-    'zone=/usr/share/zoneinfo/$1; [ -f "$zone" ] || { echo "no zoneinfo for $1" >&2; exit 1; }; ln -sfn "$zone" /etc/localtime && printf "%s\\n" "$1" > /etc/timezone',
-    "timezone",
+  // Everything else the guest needs before an agent starts is guest/boot.ts,
+  // run as root by the image's Node. It names the stage that fails.
+  const plan = {
     timezone,
-  ]);
-  if (project) {
-    // Gondolin 0.14 sandboxfs is mounted root-only. bindfs re-exports the same
-    // guarded providers to UID 1000; it grants no new host paths or permissions.
-    // Gondolin has already bind-mounted each target, and Debian's bindfs uses
-    // libfuse 2, which refuses a non-empty mountpoint without `nonempty`.
-    for (const target of Object.keys(mounts).sort((a, b) => a.length - b.length)) {
-      await checked(`bindfs ${target}`, [
-        "/usr/bin/bindfs",
-        "--force-user=1000",
-        "--force-group=1000",
-        "-o",
-        "allow_other,nonempty",
-        "/mnt/agent-host" + target,
-        target,
-      ]);
-    }
-    // Restore the image's recorded setuid/setgid/sticky and writable modes (see
-    // Dockerfile). A path that no longer exists, e.g. under tmpfs, is ignored.
-    await checked("guest mode restore", [
-      "/bin/bash",
-      "-c",
-      'while IFS=$\'\\t\' read -r mode file; do chmod "$mode" "$file" 2>/dev/null || true; done < /etc/agent-image-modes',
-    ]);
-    // Gondolin leaves the hostname "(none)", which sudo warns it cannot resolve.
-    // localhost must also resolve from /etc/hosts, never from synthetic DNS.
-    const hostname = `${agent}-vm`;
-    await checked("guest hostname setup", [
-      "/bin/bash",
-      "-c",
-      `hostname ${hostname} && { grep -qw localhost /etc/hosts 2>/dev/null || printf '127.0.0.1\\tlocalhost\\n::1\\tlocalhost ip6-localhost ip6-loopback\\n' >> /etc/hosts; } && printf '127.0.1.1\\t%s\\n' ${hostname} >> /etc/hosts`,
-    ]);
-    await checked("guest state/config setup", [
-      "/bin/bash",
-      "-c",
-      `mkdir -p ${HOME}/claude-state ${HOME}/.cache ${HOME}/.local/share /etc/claude-code; ln -sfn /etc/agent-config/claude/CLAUDE.md ${HOME}/claude-state/CLAUDE.md; ln -sfn /etc/agent-config/claude/themes ${HOME}/claude-state/themes; ln -sfn /etc/agent-config/claude/settings.json /etc/claude-code/managed-settings.json`,
-    ]);
-    // These probes must actually fail, not merely be configured read-only.
-    await checked("non-root access/write-denial probes", [
-      "/usr/local/bin/agent-enter",
-      "/bin/bash",
-      "-c",
-      `test "$(id -u)" = 1000 && test -r "$1" && test -w "$1" && test -w "$HOME" && ! touch /etc/agent-config/.write-probe && ! touch "$HOME/.pi/.write-probe" && ! touch "$HOME/.claude/.write-probe"`,
-      "probe",
-      project.workspace,
-    ]);
-    // Root opens the CA (/etc/gondolin is root-only); certutil runs as the agent,
-    // so UID 1000 owns the database. A failure stops launch like every stage:
-    // the guide promises this trust, and a silently untrusted session would
-    // push agents back to disabling certificate checks in project code.
-    await checked("Chromium CA trust", [
-      "/bin/bash",
-      "-c",
-      'exec /usr/local/bin/agent-enter /bin/bash -c "$1" nss-trust "$2" < "$3"',
-      "chromium-ca",
-      NSS_TRUST,
-      `${HOME}/.pki/nssdb`,
-      "/etc/gondolin/mitm/ca.crt",
-    ]);
+    ...(project && {
+      project: {
+        hostname: `${agent}-vm`,
+        home: HOME,
+        workspace: project.workspace,
+        mounts: Object.keys(mounts).sort((a, b) => a.length - b.length),
+      },
+    }),
+  };
+  let script;
+  try {
+    script = fs.readFileSync(path.join(CONFIG_DIR, "guest/boot.ts"));
+  } catch {
+    throw new Error("Agent VM boot script is missing; run just stowall on the Mac.");
   }
+  await checked(
+    "guest boot",
+    ["/usr/local/bin/node", "--input-type=module-typescript", "-", "boot", JSON.stringify(plan)],
+    { stdin: script },
+  );
 }
 
 // What the agent's side holds: the VM, the preview address if one was asked
