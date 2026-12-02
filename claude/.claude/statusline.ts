@@ -1,4 +1,4 @@
-// Claude Code's status line: model | effort | folder | branch | ctx N%.
+// Claude Code's status line: model | effort | folder | branch | ctx N% | preview PORT.
 // Claude Code sends the session as JSON on stdin and shows what this prints;
 // a part it does not report is left out. The Mac CLI runs this file from
 // ~/.claude, and the agent VM runs the copy its launcher serves.
@@ -21,12 +21,16 @@ function statusLine(session: Session): string {
     { encoding: "utf8", timeout: 2000 },
   );
   const used = session.context_window?.used_percentage;
+  // In a VM started with `claude --preview PORT`, the launcher sets the Mac's
+  // address for that port. Only its port is unknown, so only that is shown.
+  const preview = /:(\d+)\/?$/.exec(process.env.AGENT_PREVIEW_URL ?? "")?.[1];
   return [
     session.model?.display_name,
     session.effort?.level,
     path.basename(directory),
     git.status === 0 ? git.stdout.trim() : "",
     typeof used === "number" ? `ctx ${Math.round(used)}%` : "",
+    preview ? `preview ${preview}` : "",
   ]
     .filter(Boolean)
     .join(" | ");
