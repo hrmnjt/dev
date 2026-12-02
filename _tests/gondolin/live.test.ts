@@ -7,6 +7,7 @@ import { execFileSync } from "node:child_process";
 import { test } from "node:test";
 import { createSession } from "../../gondolin/.config/gondolin/session.ts";
 import { quote } from "../../gondolin/.config/gondolin/policy.ts";
+import { gondolinSdk } from "./fixtures/sdk.ts";
 
 // Needs public internet; it sends no credentials.
 const trustsHttps = `curl -sSfo /dev/null https://example.com && node -e 'fetch("https://example.com").then(r => process.exit(r.ok ? 0 : 1), e => {console.error(e.cause ?? e);process.exit(1);})'`;
@@ -59,7 +60,13 @@ test("live QEMU: non-root tools, linked mounts, locked paths, overflow mount, ca
   const before = Date.now();
   session = await createSession(
     { agent: "pi", cwd: linked, outputDirectory: output },
-    { stateRoot: path.join(root, "state"), keychainValue: () => "github_pat_synthetic-never-sent" },
+    {
+      // The launcher runs from this checkout, where no SDK is installed: use
+      // the pinned copy `just deps` installs for the tests.
+      sdk: await gondolinSdk(),
+      stateRoot: path.join(root, "state"),
+      keychainValue: () => "github_pat_synthetic-never-sent",
+    },
   );
   const bash = async command => {
     let output = "";
