@@ -143,8 +143,8 @@ the selected checkout; do not store other host credentials in a workspace.
 Agents run as `agent` (UID 1000) with passwordless `sudo` for guest packages
 and system changes. Pi's write/edit tools use the same user as Bash. The image's
 `bindfs` layer remaps ownership over the same guarded mounts; it exposes no
-additional host paths. Startup probes non-root access and write denials before
-starting an agent. Failure stops launch.
+additional host paths. `guest/boot.ts` sets this up at each boot, then probes
+non-root access and write denials before an agent starts. Failure stops launch.
 
 Root in the VM gains no host access: the provider enforces protected/hidden
 paths and credentials remain placeholders. The root disk is a per-session
@@ -178,11 +178,10 @@ the launcher points Node at `/run/gondolin/ca-certificates.crt`. Chromium ignore
 that bundle and takes added roots only from the agent's NSS database, so each
 boot imports the CA into `~/.pki/nssdb` as `gondolin-mitm-ca`, replacing any
 earlier entry; Playwright loads external HTTPS without `ignoreHTTPSErrors`.
-That database lives in the shared guest home.
-A failed import stops launch; deleting that project's `home/.pki` on the Mac
-lets the next boot recreate it. The launcher also synchronizes the guest
-clock at boot and every 30 seconds in Claude sessions to avoid certificate
-failures after Mac sleep.
+That database lives in the shared guest home. A failed import stops launch;
+deleting that project's `home/.pki` on the Mac lets the next boot recreate it.
+The launcher also synchronizes the guest clock at boot and every 30 seconds in
+Claude sessions to avoid certificate failures after Mac sleep.
 
 Guest local time follows `timezone` in `config.json` (`Asia/Dubai`; UTC when
 unset), so agents report Dubai time. Each boot links `/etc/localtime` and
