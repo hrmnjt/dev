@@ -14,7 +14,7 @@
     "defaultMode": "auto",
     "blockReadsOutsideWorkingDirectories": true
   },
-  "model": "opus",
+  "model": "claude-fable-5-2",
   "hooks": {
     "SessionStart": [
       {
@@ -36,6 +36,9 @@
     "excludedCommands": []
   },
   "modelSettings": {
+    "claude-fable-5-2": {
+      "effortLevel": "xhigh"
+    },
     "claude-opus-5-5": {
       "effortLevel": "xhigh"
     }

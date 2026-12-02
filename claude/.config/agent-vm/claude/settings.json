@@ -18,8 +18,11 @@
   "sandbox": {
     "enabled": false
   },
-  "model": "opus",
+  "model": "claude-fable-5-2",
   "modelSettings": {
+    "claude-fable-5-2": {
+      "effortLevel": "xhigh"
+    },
     "claude-opus-5-5": {
       "effortLevel": "xhigh"
     }
