@@ -393,6 +393,9 @@ async function openSession(vm, { agent, project, env, state, preview, clipboard 
   if (preview) {
     vm.setIngressRoutes([{ prefix: "/", port: preview, stripPrefix: true }]);
     ingress = await vm.enableIngress({ listenHost: "127.0.0.1", listenPort: 0 });
+    // For the person at the Mac, through the agent: the status line shows its port.
+    // The guest itself cannot reach the Mac's loopback.
+    env.AGENT_PREVIEW_URL = `http://${ingress.host}:${ingress.port}/`;
   }
   // Claude keeps its VM busy for the whole session. Pi's VM idles
   // between tool calls, and Gondolin re-syncs it when it resumes.
