@@ -203,9 +203,8 @@ extension instead.
 ```bash
 pi                            # check the footer shows VM <id> before typing
 claude                        # non-root, no approval prompts
-claude --preview 3000         # opt-in HTTP ingress to guest localhost:3000
+claude --preview 3000         # opt-in: guest localhost:3000 on a Mac-only port, shown on the status line
 claude --preview 3000 -- -c   # use -- before subsequent agent flags if needed
-# No preview ports are published by default.
 gondolin list
 gondolin attach <session-id>
 agent-vm doctor

@@ -66,7 +66,7 @@ export async function main(argv = process.argv.slice(2)) {
     session = await createSession({ agent, preview, setupToken, signal: controller.signal });
     if (session.ingress)
       console.error(
-        `Preview: http://${session.ingress.host}:${session.ingress.port}/ (guest port ${preview}; loopback only)`,
+        `Preview: ${session.env.AGENT_PREVIEW_URL} (guest port ${preview}; loopback only)`,
       );
     const terminal = Boolean(process.stdin.isTTY && process.stdout.isTTY);
     const proc = session.exec(command, {

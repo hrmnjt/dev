@@ -19,7 +19,7 @@ credentials, plugins, hooks, sessions or configuration directory are mounted.
 - Runs as UID 1000 in `bypassPermissions` mode (`--dangerously-skip-permissions`);
   nested Claude Bash sandboxing is off because Gondolin is the boundary.
 - Starts on Fable 5.2 at `xhigh` effort; Opus keeps its saved `xhigh`.
-- Status line: `model | effort | folder | branch | ctx N%`, run by the guest's Node.
+- Status line: `model | effort | folder | branch | ctx N% | preview PORT`, in the guest.
 - The theme follows `just theme` at launch ([Themes](../THEMES.md)): the tracked
   settings name Gruvbox Dark Hard, and the launcher serves `custom:nord` instead
   when Nord is selected. Managed settings fix it, so `/theme` can't change it;
@@ -52,10 +52,9 @@ the Mac yourself; put the resulting token and actual expiry into Keychain Access
 as described in the shared guide. Never run `claude login` in a work VM.
 
 Inside a session, edits, commits, branch pushes and PR creation operate on the
-live worktree. GitHub uses the scoped placeholder token and HTTPS, with no SSH
-agent. The user reviews and merges under an enforced main-branch ruleset.
-`Ctrl+V` uses the images-only host proxy; Playwright/Chromium and opt-in ingress
-are provided by the shared image.
+live worktree. GitHub uses the scoped placeholder token over HTTPS, with no SSH
+agent; you review and merge under the main-branch ruleset. `Ctrl+V` uses the
+images-only host proxy; Playwright/Chromium and opt-in ingress come with the image.
 
 Sessions and memory live in
 `~/.local/state/agent-vm/<project key>/claude/home/claude-state`, shared by the
