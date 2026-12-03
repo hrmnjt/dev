@@ -1,4 +1,6 @@
 # GitHub CLI preferences. Authentication lives in ~/.config/gh/hosts.yml
-# (or the macOS Keychain) and is never tracked in this repository.
+# (or the macOS Keychain) and is never tracked in this repository. Agent VMs
+# use their own scoped token, never this login; see gondolin/README.md.
+# ssh: cloned repositories reuse the GitHub key from _scripts/sshsetup.ts.
 git_protocol: ssh
 version: "1"

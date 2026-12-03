@@ -28,6 +28,7 @@ gui:
       - "#ebdbb2"
     # One palette color for every commit author and their graph lines, instead
     # of a random color per name. Lazygit 0.66 moved this key under theme and
-    # rewrites older configs in place, through the Stow link.
+    # rewrites older configs in place, through the Stow link: commit such a
+    # rewrite instead of restoring the old layout.
     authorColors:
       "*": "#8ec07c"

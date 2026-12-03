@@ -58,9 +58,8 @@ The tracked Zsh configuration exports Neovim as `EDITOR` and `VISUAL`.
 The repository `Brewfile` installs
 [Lazygit](https://github.com/jesseduffield/lazygit). LazyVim detects that
 executable at startup and exposes it through its built-in Snacks integration;
-no additional Neovim plugin is needed. The tracked
-[Lazygit configuration](../lazygit/README.md) applies the same Gruvbox palette
-inside and outside Neovim.
+no additional Neovim plugin is needed. The tracked `lazygit/` package applies
+the same palette inside and outside Neovim.
 
 - `Space g g` opens Lazygit at the current Git repository root.
 - `Space g G` opens Lazygit in Neovim's current working directory.
