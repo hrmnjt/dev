@@ -22,29 +22,22 @@ Borrowed from [XKCD 149](https://xkcd.com/149/), BTW.
 
 ```bash
 # 1. Sign in to iCloud.
-
 # 2. Install all available updates from System Settings → General → Software Update.
-
 # 3. Set the Mac hostname, replacing xxx when needed:
 sudo scutil --set ComputerName "Ghost XXX"
 sudo scutil --set LocalHostName "ghost-xxx"
 sudo scutil --set HostName "ghost-xxx"
 
-# 4. Install Homebrew and the bootstrap tools
-# Install Homebrew from https://brew.sh/
-
-# Make it available in the current shell
+# 4. Install Homebrew from https://brew.sh/ and make it available in this shell
 eval "$(/opt/homebrew/bin/brew shellenv)"
 
 # 5. Install tools to bootstrap the repo
 brew install just stow
 
-# 6. Clone the repository
+# 6. Clone the repository and create its Git-ignored model cache
 mkdir -p ~/code/github.com/hrmnjt
 git clone https://github.com/hrmnjt/dev.git ~/code/github.com/hrmnjt/dev
 cd ~/code/github.com/hrmnjt/dev
-
-# Create the repository-local, Git-ignored model cache
 mkdir -p _models
 
 # 7. Install everything tracked in Brewfile
@@ -62,7 +55,9 @@ if [[ ! -f ~/.pi/agent/settings.json ]]; then
 fi
 # 9.3. Shared Gondolin runtime for Pi tools and Claude Code
 npm ci --prefix ~/.config/gondolin
-# Start a Docker or Podman engine first; Apple's container cannot build this image.
+# The image needs a running Docker or Podman engine; Apple's container cannot
+# build it. Create a Podman machine only now, after step 8, so that it shares no
+# Mac folders: podman machine init && podman machine start
 agent-vm build podman  # or: agent-vm build docker
 # Restart the login shell, then continue with step 10
 exec zsh -l
@@ -74,10 +69,9 @@ mkdir -p ~/code/work/doh
 ssh -T git@github.com
 # After SSH authentication succeeds, update this checkout:
 git remote set-url origin git@github.com:hrmnjt/dev.git
-
-# 10.1. Authenticate the GitHub CLI over SSH; see gh/README.md
+# 10.1. Authenticate the GitHub CLI over SSH; it reuses the key above
 gh auth login
-
+gh auth status
 # 10.2. Configure guest credentials through Mac Keychain Access; see gondolin/README.md.
 # This setup command runs in a throwaway VM with nothing mounted:
 claude setup-token
@@ -94,7 +88,8 @@ agent-vm doctor
 # permissions when using the Ivanti VPN commands; see the ivanti/README.md
 # 11.3. Sign in to required browser, email, messaging, and work applications
 
-# 12. Theme: Gruvbox by default; `just theme nord` switches (see THEMES.md)
+# 12. Theme: Gruvbox by default; `just theme nord` switches (see THEMES.md).
+# This also creates Zed's settings from the tracked template.
 just theme gruvbox
 
 # 12.1. Review and apply intentional behavioral defaults
@@ -104,41 +99,49 @@ just theme gruvbox
 # 13. Local models
 # 13.1. Deploy the llama.cpp package based on llama/README.md
 llm start
-# 13.2. On first use in Pi, run /login llama.cpp
-# 13.3. Use /llama to download or load a model, then select it with /model
+# 13.2. In Pi: /login llama.cpp once, /llama to download, load or unload a
+# model, then /model to select it
 
 # 14. Enable optional integrations
 # 14.1. Pi/Claude status reaches Rex natively; no host command hooks are needed.
-# 14.2. Brave configuration
-# - Brave extensions: Bitwarden, Readwise Highlighter, and Dark Reader.
-# - Install the Gruvbox Slate Brave theme.
-# 14.3. Bitwarden desktop
-# - Sign in, then enable Settings → Security → Unlock with Touch ID.
-# - Optionally enable Ask for Touch ID on app start.
-# - Keep the Brave extension; use Apple Passwords when a master password is needed.
+# 14.2. Brave: Bitwarden, Readwise Highlighter and Dark Reader extensions, and
+# the Gruvbox Slate theme.
+# 14.3. Bitwarden desktop: sign in, then enable Settings → Security → Unlock
+# with Touch ID, and optionally Ask for Touch ID on app start. Keep the Brave
+# extension; use Apple Passwords when a master password is needed.
 ```
 
-#### Setup references
+### Packages
 
-- [Themes: Gruvbox Dark Hard and Nord, the palettes, the switch and the application map](THEMES.md)
-- [AeroSpace](aerospace/README.md)
-- [Ghostty](ghostty/README.md)
-- [Glow](glow/README.md)
-- [Shared Gondolin agent VMs](gondolin/README.md)
-- [Claude Code (VM and web sessions)](claude/README.md)
-- [Gh](gh/README.md)
-- [Git](git/README.md)
-- [Ivanti VPN](ivanti/README.md)
-- [Lazygit](lazygit/README.md)
-- [Local llama.cpp inference](llama/README.md)
-- [Neovim](nvim/README.md)
-- [Pi agent package](pi/README.md)
-- [Podman](podman/README.md)
-- [Rex configuration](rex/README.md)
-- [Starship](starship/README.md)
-- [Wallpapers](wallpapers/README.md)
-- [Zed](zed/README.md)
-- [Zsh](zsh/README.md)
+A top-level `<name>/` is a Stow package, linked into `$HOME` by `just stowall`.
+A `_<name>/` stays in the repository (`_scripts/`, `_tests/`, `_models/`); the
+`[!_]*/` glob in `Justfile` enforces this, so prefix new local directories with
+`_`. Small packages have no guide: what is not obvious is a comment in the
+config itself.
+
+| Package | What it sets up | Read |
+|---|---|---|
+| `aerospace` | Tiling, an app per workspace, window borders | [guide](aerospace/README.md) |
+| `claude` | Claude Code in the agent VM, and the Mac CLI's settings | [guide](claude/README.md) |
+| `gh` | GitHub CLI preferences; the login is never tracked | `gh/.config/gh/config.yml` |
+| `ghostty` | The terminal: font, padding, cursor shader, theme overlay | `ghostty/.config/ghostty/config` |
+| `git` | Git settings with the identity chosen by path | [guide](git/README.md) |
+| `glow` | Markdown rendering styles for both themes | `glow/.config/glow/glow.yml` |
+| `gondolin` | The VM that Pi's tools and Claude Code run in | [guide](gondolin/README.md) |
+| `ivanti` | The VPN from the terminal: `vc`, `vd`, `vs`, `vr`, `vst` | [guide](ivanti/README.md) |
+| `lazygit` | Lazygit colours for both themes | `lazygit/.config/lazygit/config.yml` |
+| `llama` | Local models: the llama.cpp router and `llm` | [guide](llama/README.md) |
+| `nvim` | Neovim on LazyVim | [guide](nvim/README.md) |
+| `pi` | Pi's extensions, themes and settings template | [guide](pi/README.md) |
+| `podman` | Podman machines that share no Mac folders | `podman/.config/containers/containers.conf` |
+| `rex` | Rex worktree actions, resume rules and appearance | [guide](rex/README.md) |
+| `starship` | The two-line prompt, with a palette per theme | `starship/.config/starship.toml` |
+| `wallpapers` | One wallpaper per theme | [Themes](THEMES.md) |
+| `zed` | The template Zed's settings start from | `zed/.config/zed/settings.template.json` |
+| `zsh` | Shell environment, aliases and the theme variables | [guide](zsh/README.md) |
+
+[Themes](THEMES.md) covers both palettes, the switch and what each app does.
+[CHANGELOG.md](CHANGELOG.md) records the workflow changes worth remembering.
 
 ### frequently performed operations
 
@@ -153,56 +156,39 @@ just doctor --verbose  # include commands and captured output
 ```
 
 Only `just fmt` changes tracked files. The first run of `check`, `fmt` or
-`test` installs the formatters and what the tests import into the Git-ignored
-`_tests/.deps/`; run `just deps` again after a pin bump. All three run in the
-agent VM as well as on the Mac; a suite that needs Rex or LuaJIT, or Stow,
-skips with a message when it is missing. The doctor is for the Mac
-only: it inspects packages, Stow links, Pi/Gondolin setup, Keychain expiry and
-app integrations; it does not boot a VM, prove isolation or test a push. See [VM checks](gondolin/README.md#checks) for the opt-in live VM test.
+`test` installs what they need into the Git-ignored `_tests/.deps/`; run
+`just deps` again after a pin bump. All three run in the agent VM and in CI as
+well as on the Mac. The doctor is for the Mac only and boots no VM; see
+[VM checks](gondolin/README.md#checks) for the opt-in live VM test.
 
 #### Managing macOS defaults
 
-Preview the tracked behavioral defaults before changing the host:
-
 ```bash
-./_scripts/macos-defaults.ts preview
-```
-
-`apply` creates a timestamped backup of every managed key that would change,
-then writes only those changes. Backups live under
-`~/.local/state/hrmnjt-dev/macos-defaults/` and record whether each key existed,
-so restoration can either write its previous typed value or remove an override
-that was previously absent.
-
-```bash
-./_scripts/macos-defaults.ts apply
+./_scripts/macos-defaults.ts preview    # what would change
+./_scripts/macos-defaults.ts apply      # back up, then write only those keys
 ./_scripts/macos-defaults.ts backups
-./_scripts/macos-defaults.ts restore latest
-./_scripts/macos-defaults.ts restore <backup-directory>
+./_scripts/macos-defaults.ts restore latest   # or: restore <backup-directory>
 ```
 
-A restore first captures the current state as another backup. The script does
-not restart Dock or Finder, move existing screenshots, or apply settings
-silently; log out and back in after applying or restoring when necessary.
+Backups live under `~/.local/state/hrmnjt-dev/macos-defaults/` and record
+whether each key existed, so a restore can remove an override that was absent
+before. A restore first backs up the current state. Nothing restarts Dock or
+Finder; log out and back in when a setting needs it.
 
 #### Switching themes
 
-Gruvbox Dark Hard is the default and Nord the alternative:
-
 ```bash
 just theme          # print the selected theme
-just theme nord     # or: just theme gruvbox
+just theme nord     # or: just theme gruvbox, the default
 ```
 
 Then reload Ghostty with Cmd+Shift+, and run **Apply Appearance Preferences**
-in Rex's command palette; open shells and new Neovim and `claude` sessions
-follow on their own, and Pi switches in its settings. See [Themes](THEMES.md) for
-what each app does.
+in Rex's command palette. Open shells, Zed and new Neovim and `claude` sessions
+follow on their own; Pi switches in its settings.
 
 #### Managing packages
 
-Use Homebrew's native commands directly; the Justfile deliberately avoids thin
-wrappers around standard CLI operations:
+Use Homebrew directly; the Justfile has no wrappers around standard commands:
 
 ```bash
 brew install <package>       # then add it to Brewfile with a descriptive comment
@@ -210,27 +196,3 @@ brew bundle check            # verify every tracked package is installed
 brew bundle cleanup          # preview installed packages absent from Brewfile
 brew bundle cleanup --force  # remove them only after reviewing the preview
 ```
-
-#### Local models
-
-Run `llm start` in a host terminal. In Pi, use `/login llama.cpp` once,
-`/llama` to download/load/unload models, then `/model` to select a loaded ID.
-See the [llama.cpp guide](llama/README.md) for authentication, storage and
-service diagnostics.
-
-#### Add a top-level package or repository-local directory
-
-Top-level names determine whether `just stowall` deploys a directory:
-
-| Form | Meaning |
-|---|---|
-| `<name>/` | Stow package whose contents are symlinked into `$HOME` |
-| `_<name>/` | Repository-local data or helpers that must not be Stowed |
-
-The `[!_]*/` glob in `Justfile` enforces this convention. For example,
-`llama/` is deployed, while `_scripts/` and `_models/` remain in the repository.
-Prefix new repository-local top-level directories with `_`.
-
-## Changelog
-
-See [CHANGELOG.md](CHANGELOG.md).

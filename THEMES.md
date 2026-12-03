@@ -24,7 +24,7 @@ The choice is one line in `~/.local/state/hrmnjt-dev/theme`, or under
 `just theme <name>` runs `_scripts/theme.ts`, which writes the selection and then:
 
 - links `~/.config/ghostty/theme.local` to `nord.conf`, or removes it for Gruvbox;
-- sets the dark theme in Zed's own settings ([Zed](zed/README.md));
+- sets the dark theme in Zed's own settings, creating them from the tracked template;
 - on macOS, keeps dark mode and sets the accent colour (orange or blue), the
   wallpaper and any running AeroSpace borders.
 
@@ -99,7 +99,7 @@ App UI chrome may differ even when its editor and terminal surfaces match.
 | Glow | `glow/.config/glow/themes/gruvbox-dark-hard.json`, through `GLOW_STYLE`. Glow's browser chrome is app-owned. | `themes/nord.json`: the same structure with Nord colours. |
 | Lazygit | `lazygit/.config/lazygit/config.yml`: classic colours, brighter shades for focus and changes. | `nord.yml`: theme keys only, merged after `config.yml` through `LG_CONFIG_FILE`. |
 | AeroSpace borders | `aerospace/.config/aerospace/aerospace.toml`: bright yellow active, subdued gray inactive. | Frost active, translucent nord3 inactive. Startup reads the selection and `_scripts/theme.ts` updates running borders; keep both colour pairs in sync. |
-| macOS and wallpaper | `_scripts/theme.ts`, `wallpapers/`: dark mode, native orange accent, Pink Floyd wallpaper. | Dark mode, blue accent and a Dota 2 collage recoloured to the palette. |
+| macOS and wallpaper | `_scripts/theme.ts`, `wallpapers/`: dark mode, native orange accent, Pink Floyd wallpaper. | Dark mode, blue accent and a Dota 2 collage ([source](https://images4.alphacoders.com/101/1019606.jpg)) recoloured by lightness to the palette. |
 | Pi | `pi/.pi/agent/themes/gruvbox-dark.json`: Dark Hard background and status colours, dimmer shades for a few message surfaces. | `themes/nord.json`; pick `nord` in Pi's settings, which are host-local. |
 | Claude Code | `claude/.config/agent-vm/claude/themes/gruvbox-dark-hard.json`: classic foreground and accent, Dark Hard surfaces, muted diff backgrounds. | `themes/nord.json`. The VM launcher reads the selection at each `claude` start and serves it as the managed theme; restart open sessions. The Mac CLI stays Gruvbox, since its theme is a key in the tracked `settings.json`. |
 | Zed | `~/.config/zed/settings.json`, started from `zed/.config/zed/settings.template.json`: built-in `Gruvbox Dark Hard`; the UI chrome has app-specific shades. | `Nord Dark` from the `nord` extension, which the template installs. `_scripts/theme.ts` sets the name. |

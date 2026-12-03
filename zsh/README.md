@@ -103,6 +103,5 @@ for the startup check. `!`/`!!` inside Pi remain deliberate host commands.
 A theme block sets `FZF_DEFAULT_OPTS`, `GLOW_STYLE`, `LG_CONFIG_FILE` and
 `STARSHIP_CONFIG` for Gruvbox, or for Nord after `just theme nord`. It rereads
 the one-line selection before each prompt, so open shells follow a switch, and
-uses each Nord file only once Stow has deployed it; see [Themes](../THEMES.md) and
-[the Glow package](../glow/README.md). Homebrew is initialized once
-in `.zprofile`; `.zshrc` does not repeat it.
+uses each Nord file only once Stow has deployed it; see [Themes](../THEMES.md).
+Homebrew is initialized once in `.zprofile`; `.zshrc` does not repeat it.

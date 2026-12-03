@@ -27,7 +27,9 @@ cursor-text = #1d2021
 selection-background = #3c3836
 selection-foreground = #fbf1c7
 
-# animate cursor movement with a short, fading Neovide-style warp
+# animate cursor movement with a short, fading Neovide-style warp. Comment
+# this line out to turn it off, also when a shader error stops a window from
+# rendering. Reload the configuration with Cmd+Shift+,.
 custom-shader = shaders/cursor_warp.glsl
 
 # cosmetic: nicer icon on macos
