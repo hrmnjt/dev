@@ -110,10 +110,9 @@ named by what you type; edit it, or add one. The folder is read on every run.
 
 ### uv guard — `extensions/uv.ts`
 
-Keeps Python work uv-first. Gondolin's bash tool calls its command check before
-the VM runs anything: `pip`, `pip3`, `poetry`, `python -m pip`, `python -m venv`
-and `python -m py_compile` are rejected with uv alternatives. `/uv-help` sends a
-compact uv reference into the conversation. The VM image pins `uv` and `uvx`.
+Keeps Python work uv-first. Gondolin's bash tool refuses `pip`, `poetry` and
+`python -m pip`, `venv` or `py_compile` before the VM runs them, also behind `sudo`
+or `env`; quoted text and here-documents are data. `/uv-help` sends the table.
 
 ### Exit — `extensions/exit.ts`
 
