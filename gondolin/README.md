@@ -1,280 +1,120 @@
 # Agent VMs
 
-One shared Gondolin policy for Pi and Claude Code. Nothing installs, logs in, rebuilds, deploys, or changes GitHub settings automatically.
+## What it is
 
-## Layout
+One Gondolin VM policy shared by Pi and Claude Code. Nothing installs, logs in,
+rebuilds, deploys or changes GitHub settings on its own.
 
-- Pi's interface, model connection and OAuth refresh run on the Mac. Its model
-  `read`, `write`, `edit` and `bash` tools run in one VM per Pi session, including
-  nested/codemode calls. User `!`/`!!` and clipboard attachments remain
-  host integrations.
-- Typed `claude` is a **VM launcher**; the Mac CLI keeps its own settings. Each
-  launch starts one disposable VM and attaches the terminal directly, with no tmux
-  or Gondolin CLI `Ctrl-]` escape interception. Claude starts as UID 1000 with permission
-  prompts bypassed.
-- Amp is not supported for now. A VM trial worked except image upload
-  (`EPROTO` TLS handshake failure), and its server refuses CLIs more than a few
-  days old, forcing frequent rebuilds. Before retrying, read the "Amp: deferred"
-  notes with `git show 75ab44a^:TODO.md`.
-- Every VM uses the explicit fingerprinted image, QEMU, 2 CPUs, a provisional
-  **4 GiB** memory budget and a **16 GiB** root disk. Measure boot/RSS and parallel
-  sessions on the Mac before accepting that budget; it is not a measured baseline.
-- The complete worktree is mounted at its canonical Mac path. Launching in a
-  subdirectory keeps that cwd but exposes the whole worktree. A linked worktree's
-  common Git directory is mounted at the same absolute path, not primary source.
-  Normal Git commits, upstream updates and branch pushes are possible.
-- Mac home/config/credential directories are never mounted. Launching from the
-  Mac home, its ancestor, or its credential/config directories is refused.
+- **Pi** keeps its interface, model connection and sign-in on the Mac. Its file
+  and `bash` tools, nested and codemode calls included, run in one VM per Pi
+  session. `!`/`!!` and clipboard attachments stay on the Mac.
+- **Typed `claude`** is the VM launcher: one disposable VM per launch, Claude as
+  UID 1000 with permission prompts bypassed ([Claude](../claude/README.md)).
+- Every VM boots the fingerprinted image under QEMU with the CPUs, memory, disk
+  and timezone in `config.json`. Stow supplies `~/.config/gondolin/` and the
+  `agent-vm`, `claude` and `gondolin` commands; `npm ci --prefix
+  ~/.config/gondolin` installs the SDK there, never stowed.
 
-The Stow package supplies `~/.config/gondolin/` and
-`~/.local/bin/{agent-vm,claude,gondolin}`. The `claude` zsh function uses the
-VM launcher explicitly so an old Mac binary cannot win PATH. Pi has no
-launcher: its installer owns `pi` on PATH, and Pi auto-discovers the global
-Gondolin extension. `.stow-local-ignore`
-keeps branch-local `node_modules` out of deployment. SDK resolution uses the
-chosen installation prefix, not the canonical Stow source path; `npm ci` writes
-dependencies in the real deployed directory.
-
-## Try this branch without deploying
-
-Run these commands yourself in a **host terminal** in the implementation worktree.
-Do not Stow from a worktree or install dependencies into live Pi to try the branch.
-Start a Docker or Podman engine first; Apple's `container` cannot build the image.
-
-```bash
-config="$PWD/gondolin/.config/gondolin"
-# Branch-local dependencies only, not ~/.pi/agent or the deployed shared package:
-npm ci --prefix "$config"
-node "$config/cli.ts" build podman     # or: build docker
-node "$config/cli.ts" claude
-```
-
-To try **Pi** with the branch extensions, use a temporary profile that
-auto-discovers them the way deployed Pi does. Run this from the same shell,
-after preparing `config` and the image above:
-
-```bash
-(
-  set -eu
-  profile=$(mktemp -d "${TMPDIR:-/tmp}/pi-discovery.XXXXXX")
-  trap 'rm -r -- "$profile"' EXIT
-  agent="$PWD/pi/.pi/agent"
-  cp "$agent/settings.template.json" "$profile/settings.json"
-  mkdir "$profile/extensions"
-  for extension in "$agent"/extensions/*.ts; do
-    ln -s "$extension" "$profile/extensions/${extension##*/}"
-  done
-  ln -s "$agent/themes" "$profile/themes"
-  AGENT_VM_CONFIG="$config" PI_CODING_AGENT_DIR="$profile" \
-    PI_CODING_AGENT_SESSION_DIR="$profile/sessions" "$HOME/.pi/agent/bin/pi" --no-approve
-)
-```
-
-Check that the footer shows `VM <id>`, then quit without sending a model
-prompt. The profile has no host auth, settings, skills or other global
-extensions, and `--no-approve` skips project-local resources. It's removed on
-exit.
-
-## Host credentials
-
-Use **Keychain Access → login keychain → New Password Item**. The account is your
-Mac short username (`id -un`); the item name/service is the exact value below.
-Never place tokens in shell arguments, repository files, guest login files,
-image build arguments, or environment exports.
-
-| Service/item | Password value | Used for |
-| --- | --- | --- |
-| `dev.agent-vm.claude` | `sk-ant-oat01-…` from `claude setup-token` | `api.anthropic.com` only |
-| `dev.agent-vm.claude-expires` | token expiry as `YYYY-MM-DD` | doctor renewal warning, 30 days ahead |
-| `dev.agent-vm.github` | `github_pat_…` fine-grained token | `github.com`, `api.github.com` only |
-
-Every launch, including `pi`, requires the GitHub item, plus Claude's own
-item for Claude. A missing item stops launch with the item name (no
-fallback), so add them before the first launch after deployment.
-
-Before deployment use `node "$config/cli.ts" claude setup-token`. After deployment
-use `claude setup-token`. This one explicit setup command runs in a throwaway VM
-with **no host mounts, state, clipboard proxy or supplied credentials**; only
-Gondolin's read-only TLS interception CA is mounted. Open the URL
-on the Mac yourself and complete its flow; transfer the resulting token straight
-into Keychain Access. Record its actual reported expiry (normally one year),
-then discard terminal output. Do not use `claude login` inside a work
-VM.
-
-The host reads Keychain only at launch. Gondolin issues fresh token-shaped
-placeholders and substitutes them on outbound HTTP headers/Basic auth only for
-the exact hosts above; redirected real credentials are also host-checked. No SSH
-agent, arbitrary host environment, provider keys, proxies, or Rex RPC socket are
-forwarded. Pi's existing provider authentication remains in Pi's host-managed
-auth storage; the launcher does not move or reset it.
-
-Grant the GitHub token **Contents: write** and **Pull requests: write**, scoped to
-chosen repositories. Configure an active ruleset on `main`: require PRs and
-block deletion and force pushes **without an owner/admin bypass**. Verify private
-repository ruleset support on the current GitHub plan; do not assume a configured
-but unenforced ruleset is protection. These are user GitHub steps, never automatic.
-Git's `git@github.com:` and `ssh://git@github.com/` remotes are rewritten to HTTPS;
-the helper and guest `gh` use the same placeholder. Other SSH hosts are not bridged.
-No credentials need to be saved by guest `gh auth login`.
-
-## Boundaries and persistence
-
-Read-only host-backed paths: every `.pi` and `.claude` tree, common/worktree Git
-hooks, tracked agent configuration and the guest's global Git configuration.
-The provider rejects writes through aliases/hardlinks and destructive moves of
-protected ancestors. `_models` is unavailable when under the worktree. Guest
-home `.pi`/`.claude` are read-only empty mounts. Global Git config is generated:
-the Mac's Git settings without its includes, identity, credential helpers or URL
-rewrites, plus the name/email its `includeIf` rules select
-([git](../git/README.md)). The host global excludes are served read-only, so
-guest `git add -A` skips the same editor swap and Claude scratch files.
-Other primary paths have no identity; Git uses `user.useConfigOnly=true`.
-
-`.git/config` deliberately remains writable. **This is a known host-execution
-risk**, not an untrusted-checkout boundary: an agent can set `core.hooksPath` (or
-other executable Git configuration) to writable code that host Git later runs.
-Likewise, most other worktree files are live Stow source in the main `dev`
-checkout. Review/merge feature branches; do not run unattended there. Read-only
-checks are host provider enforcement, not merely agent instructions. Ordinary
-worktree files, including untracked `.env` files, are still readable. Known host
-Pi/Claude auth files are hidden if a legacy folded Stow layout puts them inside
-the selected checkout; do not store other host credentials in a workspace.
-
-Agents run as `agent` (UID 1000) with passwordless `sudo` for guest packages
-and system changes. Pi's write/edit tools use the same user as Bash. The image's
-`bindfs` layer remaps ownership over the same guarded mounts; it exposes no
-additional host paths. `guest/boot.ts` sets this up at each boot, then probes
-non-root access and write denials before an agent starts. Failure stops launch.
-
-Root in the VM gains no host access: the provider enforces protected/hidden
-paths and credentials remain placeholders. The root disk is a per-session
-copy-on-write layer over the image, grown to `disk` in `config.json` and resized
-in the guest at boot, then discarded on exit. The layer is sparse: the Mac stores
-only what the guest writes, in its temporary directory. Only `/tmp`, `/var/tmp`
-and `/root` are tmpfs, limited by VM memory rather than `disk`; apt state remains
-on disk.
-
-State is under `~/.local/state/agent-vm/<primary-hash>/<agent>/`:
-
-- `home/` is the only mutable guest-home mount, shared by that project's worktrees.
-- Pi keeps sessions in its native host-side store, which isn't mounted in the
-  VM; see [Pi sessions](../pi/README.md#sessions).
-- Claude uses `home/claude-state/` for history/memory; tracked settings are served
-  read-only through `/etc/agent-config`, including managed settings and personal
-  instructions/themes. This separates mutable runtime state from `.claude` config.
-  Each launch sets the served theme from `just theme` ([Themes](../THEMES.md)).
-- All other root-disk changes are discarded on exit. Parallel sessions have
-  separate VMs but intentionally share their project's agent history/memory.
-
-Python environments built on the Mac cannot run in the VM, and rebuilding them
-there would break the Mac's copy. The launcher sets `UV_PROJECT_ENVIRONMENT` to
-`.venv-vm`, so `uv sync`, `uv run`, `uv add` and `uv venv` use that folder beside
-the Mac's `.venv`, in the worktree. Bare `uv pip` still finds `.venv`; pass
-`--python .venv-vm`. The global Git ignore covers `.venv-vm/`. `UV_LINK_MODE=copy`
-avoids hardlink warnings, since uv's cache is on the guest-home mount.
-
-Gondolin intercepts guest HTTPS with its own CA. System tools trust it, and
-the launcher points Node at `/run/gondolin/ca-certificates.crt`. Chromium ignores
-that bundle and takes added roots only from the agent's NSS database, so each
-boot imports the CA into `~/.pki/nssdb` as `gondolin-mitm-ca`, replacing any
-earlier entry; Playwright loads external HTTPS without `ignoreHTTPSErrors`.
-That database lives in the shared guest home. A failed import stops launch;
-deleting that project's `home/.pki` on the Mac lets the next boot recreate it.
-The launcher also synchronizes the guest clock at boot and every 30 seconds in
-Claude sessions to avoid certificate failures after Mac sleep.
-
-Guest local time follows `timezone` in `config.json` (`Asia/Dubai`; UTC when
-unset), so agents report Dubai time. Each boot links `/etc/localtime` and
-passes `TZ` to agent processes, so editing it needs no rebuild. A name outside
-the guest's zoneinfo stops launch.
-
-Public HTTP(S) internet access follows Gondolin's default policy. Internal/private
-IP destinations and Mac services are blocked, with only the images-only clipboard
-proxy mapped for Claude. No general project service mapping exists yet. The
-proxy accepts only a fixed random GET route returning bounded PNG bytes from
-AppKit; no text, file-path, upload or arbitrary-command endpoint. It cannot stop
-an agent reading the clipboard image while its session is running, so avoid
-copying private images during an untrusted session. Pi keeps its own attachment
-extension instead.
-
-## Daily use
+## Use
 
 ```bash
 pi                            # check the footer shows VM <id> before typing
 claude                        # non-root, no approval prompts
-claude --preview 3000         # opt-in: guest localhost:3000 on a Mac-only port, shown on the status line
-claude --preview 3000 -- -c   # use -- before subsequent agent flags if needed
-gondolin list
-gondolin attach <session-id>
-agent-vm doctor
+claude --preview 3000 -- -c   # guest localhost:3000 on a Mac-only port; -- before agent flags
+gondolin list                 # running VMs; gondolin attach <id> opens a shell in one
 ```
 
-Ingress binds **host loopback only** on an ephemeral port, printed at launch.
-The image has pinned Playwright/Chromium for guest-side screenshots/tests. Install
-project dependencies in the worktree/home normally, or guest system packages
-with `sudo apt-get`; host Brew and image changes remain deliberate user operations. Claude/Pi terminal OSC 7501 reaches Rex
-without a tmux wrapper. Cloud Claude sessions remain complements, not part of
-this local launcher.
+- **Preview** listens on the Mac's loopback, on a port chosen at launch and shown
+  on Claude's status line. It cannot be added to a running session.
+- **State** is `~/.local/state/agent-vm/<primary-hash>/<agent>/home/`, the guest
+  home, shared by a project's worktrees and parallel sessions. Claude's history
+  and memory are in `home/claude-state/`; Pi's sessions stay on the Mac
+  ([Pi](../pi/README.md#sessions)). Everything else in the VM is gone on exit.
+- **Packages:** guest system packages install with `sudo apt-get`; the image
+  pins Playwright and Chromium. A Mac-built `.venv` cannot run in the VM, so `uv`
+  uses `.venv-vm` beside it; pass `--python .venv-vm` to `uv pip`.
 
-## Build, upgrade, deploy
+### Host credentials
 
-Agent, runtime, browser and image versions are pinned in `pins.json` and
-verified during the build. Auto-update is disabled; the verifier is part of
-the image fingerprint. The Alpine kernel/boot layer is separate from the Debian
-OCI root filesystem.
+In **Keychain Access → login keychain → New Password Item**, the account is your
+Mac short username and the item name is the service below. Never put a token in
+shell arguments, repository files, guest files or environment exports.
 
-Build prerequisites: Node 24+, QEMU, Docker or Podman, `lz4`, `e2fsprogs` and
-macOS `cpio`. Brewfile tracks QEMU, `lz4` and `e2fsprogs`; installing and
-starting a container engine is a separate user step.
-Images are kept at
-`~/.local/share/agent-vm/images/<fingerprint>/`. A missing/stale marker or a
-mismatched guest marker stops launch and names `agent-vm build`. No default image
-is downloaded as a fallback. Bump pins, update the lockfile if Gondolin changes,
-rebuild and repeat the host checks. Old images are not deleted automatically.
+| Service/item | Password value | Used for |
+| --- | --- | --- |
+| `dev.agent-vm.claude` | `sk-ant-oat01-…` from `claude setup-token` | `api.anthropic.com` only |
+| `dev.agent-vm.claude-expires` | token expiry as `YYYY-MM-DD` | doctor warning, 30 days ahead |
+| `dev.agent-vm.github` | `github_pat_…` fine-grained token | `github.com`, `api.github.com` only |
 
-To deploy, quit running agents and follow [Pi deployment](../pi/README.md#deploy)
-**from the primary checkout**. Stow links are live source, not copies.
+Every launch needs the GitHub item, and Claude its own; a missing one stops
+launch by name. `claude setup-token` runs in a throwaway VM with no mounts or
+credentials: open its URL on the Mac and put the token and its expiry into
+Keychain. Never run `claude login` or `gh auth login` in a work VM. Give the
+GitHub token **Contents** and **Pull requests** write on chosen repositories, and
+keep a ruleset on `main` that requires PRs and blocks deletion and force pushes,
+with no admin bypass.
 
-## Checks
+## Boundaries and persistence
+
+The one description of what a VM can reach; other guides link here. The Mac
+side enforces all of it, not the agent's instructions.
+
+- **Mounted:** the whole worktree at its Mac path, and a linked worktree's common
+  Git directory at its own. Launching from a subdirectory keeps that directory.
+- **Never mounted:** the Mac home and its config and credential directories.
+  Launching from the home, an ancestor or one of those directories is refused.
+- **Read-only:** every `.pi` and `.claude` tree, Git hooks, the launcher and the
+  tracked agent configuration, and the guest's global Git config. Writes through
+  aliases or hard links and moves of a protected parent are refused. `_models`
+  and any Pi or Claude sign-in file inside the checkout are hidden.
+- **Git:** the global config is the Mac's settings without its includes,
+  identity, credential helpers or URL rewrites. The identity is the one its
+  `includeIf` rules select for the primary repository ([Git](../git/README.md));
+  elsewhere there is none and commits are refused. The Mac's global ignore file
+  applies. GitHub SSH remotes become HTTPS; other SSH hosts are not bridged.
+- **Writable on purpose:** `.git/config` and ordinary worktree files; untracked
+  `.env` files are readable too. An agent can point `core.hooksPath` at code that
+  host Git later runs, and in the main `dev` checkout most files are live Stow
+  sources. Review feature branches; do not run unattended there.
+- **Credentials:** the Mac reads Keychain at launch and gives the guest
+  placeholders, swapped for the real token only on requests to the hosts in the
+  table. No SSH agent, host environment, provider key or proxy is forwarded.
+- **Network:** public HTTP(S) is open under Gondolin's default policy. Private
+  addresses and Mac services are blocked, except Claude's clipboard proxy: one
+  random route that returns the clipboard's image as PNG. An agent can read that
+  image while its session runs, so copy nothing private then.
+- **User and disk:** agents are `agent` (UID 1000) with passwordless `sudo`; root
+  in the VM gains nothing on the Mac. The root disk is discarded on exit.
+- **Each boot** (`guest/boot.ts`) re-exports the mounts to the agent, proves that
+  the read-only paths refuse a write, and trusts Gondolin's HTTPS interception CA
+  in the agent's browser database. A failure stops the launch and names the
+  stage; nothing falls back to the Mac.
+
+## Change it
+
+- **Versions** are pinned in `pins.json`. A change to it, the `Dockerfile` or a
+  script baked into the image needs `agent-vm build podman` (or `docker`); the
+  launcher, `config.json` and `guest/boot.ts` take effect at the next launch.
+- **Building** needs Node 24+, QEMU, `lz4`, `e2fsprogs` and a running Docker or
+  Podman. Images live in `~/.local/share/agent-vm/images/<fingerprint>/`; a
+  missing or stale one stops launch. Old images are not deleted for you.
+- **Deploying:** quit running agents, then `just stowall` from the primary
+  checkout. Stow links are live source, not copies.
+- **Trying a branch without deploying**, in a host terminal in its worktree (for
+  Pi, continue in the [Pi guide](../pi/README.md#extensions)):
 
 ```bash
-just check
-just test
-just deps   # again after a pin bump
+config="$PWD/gondolin/.config/gondolin" && npm ci --prefix "$config"
+node "$config/cli.ts" build podman && node "$config/cli.ts" claude
 ```
 
-The first `just test` runs `just deps`, which installs the launcher's exact
-SDK and a Pi SDK into the Git-ignored `_tests/.deps/`, never into the
-launcher's own directory, so the suites also run in an agent VM. Pi suites prefer the installed Pi's own Node
-SDK when it has one; `PI_TEST_SDK_ROOT` overrides.
+### Checks
 
-Unit tests use real VFS providers and HTTP substitution hooks,
-synthetic tokens, fake VM transports, isolated Git repositories and synthetic
-clipboard images. They do **not** prove kernel isolation, CLI authentication,
-host clipboard/CLI image-paste compatibility, or live agent/TUI behavior.
-
-After building, run the host-only checks in a **host terminal**, not through
-agent/model tools:
+`just check` and `just test` cover the launcher with real providers, fake VMs
+and synthetic tokens; `PI_TEST_SDK_ROOT` overrides the Pi SDK they install. They
+cannot prove isolation or a real boot, so on the Mac, in a host terminal:
 
 ```bash
 AGENT_VM_LIVE_TEST=1 node --test _tests/gondolin/live.test.ts
 agent-vm doctor
-just doctor --verbose
 ```
-
-Initialization failures identify the setup step and exit status, with bounded,
-escaped stdout/stderr and known credential/placeholder values redacted. They do
-not dump environments or SDK requests. Diagnose mount/FUSE failures before
-assuming an image rebuild will fix them; launch still stops without host fallback.
-
-The live fixture uses synthetic tokens and disposable repos only, with no
-upstream pushes. After a launcher or image change, check by hand what fixtures
-cannot: bindfs/non-root/mount probes; Claude sign-in placeholders, Ctrl+V,
-terminal status/bell, preview/Playwright, commit/push/PR and
-restart/history/memory; Pi overflow through real VM reads, codemode,
-answer and reload/shutdown; and ruleset enforcement.
-
-References: [Pi containerization/example](https://github.com/earendil-works/pi/tree/main/packages/coding-agent/examples/extensions/gondolin),
-[Gondolin custom images/networking](https://earendil-works.github.io/gondolin/),
-[bindfs ownership mapping](https://bindfs.org/docs/bindfs.1.html),
-[Claude devcontainer](https://code.claude.com/docs/en/devcontainer).
