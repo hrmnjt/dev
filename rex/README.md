@@ -1,233 +1,119 @@
-# Rex configuration
+# Rex
 
-## Setup
+## What it is
 
-During preview, install Rex from the manually downloaded DMG. From this
-repository, deploy the configuration:
+Rex is the terminal. This package gives it worktree and project actions, rules
+for what resumes after a restart, and its appearance: `init.lua`, `worktrees.lua`
+and a theme file each for Gruvbox and Nord, linked into `~/.config/rex/`.
+
+The layout is **one session per project, one tab per worktree, panes for
+programs**. Rex's CLI and API call tabs "windows"; they are not macOS windows.
+
+## Use
+
+| Key | Action |
+| --- | --- |
+| **Cmd+Shift+K** | Projects: pick a listed project or type a checkout path, then focus its tab or open one. Works from any pane. |
+| **Cmd+Shift+N** | New: type a branch name and get its worktree as a focused tab. |
+| **Cmd+Shift+O** | Open: pick a worktree, or a local branch without one. |
+| **Cmd+Shift+Backspace** | Delete: after confirming, close this worktree's tab and remove its checkout. The branch stays. |
+| **Cmd+K** | Switch between Rex sessions. |
+| **Cmd+Shift+P** | Command palette, with the same actions under **Worktrees**. |
+| **Shift+Cmd+T** | Undo Close: for about a minute, reopen the pane or tab you closed. |
+
+Every Ctrl key still reaches the shell, Neovim and Pi. In a prompt, type to
+filter or edit, Return to choose, Esc to cancel; an unanswered prompt does
+nothing after five minutes. Prompts show in every connected Rex app and the
+first answer wins.
+
+- **Worktrees** are siblings of the primary checkout: branch `feat/rex/example`
+  in `dev` gets directory `dev-feat-rex-example` and a tab of that name in
+  session `dev`. A new tab starts one shell. Labels can be renamed: the
+  terminals' directories, not labels, say which project and worktree a tab is.
+- **New** matches the whole branch name. It tracks the one fetched remote
+  branch of that name, otherwise starts from **local `main`**; it never fetches.
+  Several matching remotes stop it. An invalid name or an occupied directory
+  asks again with your text kept; an existing local branch offers Open.
+- **Open** lists each worktree with its branch and directory, then the local
+  branches without one, newest commit first. A worktree whose directory is gone
+  is marked `missing`. Return focuses the tab, reopens a closed worktree, or
+  creates the worktree for a branch.
+- **Delete** shows **Cancel** first. The other row names the branch, project
+  and path, the programs it will stop and the ignored files that go with the
+  checkout.
+- **Projects** are the checkouts in the `projects` table of `init.lua`, marked
+  `session open`, `session closed`, `current session` or `missing`. A typed
+  path is used once and never saved. Outside a Git checkout, New and Open ask
+  for the project first.
+- **Appearance:** run **Apply Appearance Preferences** from the palette, and
+  again after `just theme` ([Themes](../THEMES.md)). It sets dark mode, the
+  selected theme, the font and the other entries of the `appearance` table.
+- **Status:** Pi and Claude report working, waiting, done and error to Rex by
+  themselves. Allow notifications for Rex in macOS. If Pi's are missing, run it
+  outside tmux and check that `PI_PROGRAM_STATUS` is not `0`.
+
+After a Rex server restart, Session Restore brings back every session, tab and
+pane. A program comes back only if it reported how to resume and a rule in
+`init.lua` trusts it: Pi, and Claude Code on the Mac once `rex skill setup`
+has installed its hook, both only under `~/code`. Claude in a VM cannot report,
+so its pane returns as a shell: run `claude -c` there. `rex config check` lists
+the rules; `rex block call -b "$REX_BLOCK" program_resume_records` in a pane
+says why its program did not resume.
+
+## Boundaries
+
+- **Local terminals only.** Actions refuse a remote terminal, and find sessions
+  and tabs by the directory of their terminals.
+- **Open only reads.** New and Open never reset a branch or overwrite a
+  directory.
+- **Delete acts on the focused terminal's own worktree** and never offers the
+  project list. It refuses the primary checkout; a worktree that is dirty,
+  locked or has submodules; an unfinished rebase, merge, cherry-pick, revert or
+  bisect; a detached HEAD whose commits no branch or tag keeps; a tab with
+  terminals elsewhere, with remote or unknown blocks, or with a twin on the
+  same checkout.
+- **Delete never forces and never deletes a branch.** It closes only that tab,
+  for real, before Git removes the checkout; other tabs and their programs are
+  untouched. Closing the last tab first opens one on the primary checkout. Git
+  removes ignored files with the checkout, which is why the confirmation names
+  them. Its close cannot be undone.
+- **If Git refuses the removal,** Delete says why. The checkout and branch
+  remain and the tab is closed: reopen it with **Cmd+Shift+O**. The removal runs
+  detached, so stopping the action cannot leave it half done.
+
+## Change it
+
+During the preview, install Rex from its downloaded DMG. Then:
 
 ```bash
 just stowall
-```
-
-This links `init.lua`, `worktrees.lua`, `themes/gruvbox-dark-hard` and
-`themes/nord` into `~/.config/rex/`. Review/merge any existing `init.lua`
-before deploying. Then check and reload from a Rex terminal:
-
-```bash
 rex config check
 rex --autostart=false config reload
 ```
 
-## Appearance
+- **`init.lua`** needs the check and reload after every edit, the project list
+  included. List primary checkouts there with absolute or `~/` paths.
+- **`worktrees.lua`** takes effect the next time an action runs.
+- **Appearance** entries are Rex for Mac's `client.setting.*` actions:
+  `rex -C <app> actions` lists them, `rex client ls` names the app. A Lua reload
+  does not apply them or re-import a theme; run the palette action.
+- **Bindings** are in `init.lua`; `rex keymap` lists them, not Rex's defaults.
 
-In the command palette (**Cmd+Shift+P**), run **Apply Appearance Preferences**.
-It applies these Rex settings at once, without quitting Rex or needing Remote
-Control:
-
-- Dark appearance with the theme `just theme` selected (imported and
-  selected), using the theme's selection colors: Gruvbox from
-  `themes/gruvbox-dark-hard`, or Nord from `themes/nord` after
-  `just theme nord`.
-- JetBrainsMono Nerd Font Mono, Regular, 18 pt (the font cask is in
-  Brewfile), with smoothing and ligatures.
-- Improved text contrast, programs' own colors kept (no forced theme palette)
-  so Pi and Neovim look right, and sRGB rather than Display P3.
-- No copy on select, balanced splits, click to focus panes.
-- Terminal and program-activity notifications on, activity sounds off.
-
-The list lives in the `appearance` table in `init.lua`. Each entry is one of
-Rex for Mac's `client.setting.*` actions; list them with their arguments with
-`rex -C <app> actions` (`rex client ls` names the app). Run the action again
-after changing the table or the theme file, since Rex stores its own copy of
-an imported theme. Any choice can still be changed in Settings; reset a
-pane-specific zoom there by hand.
-
-After `just theme nord` or `just theme gruvbox`, run the action again to switch
-Rex. It reads the same selection as Zsh and Neovim; see [Themes](../THEMES.md).
-
-## Pi notifications
-
-Pi 1.3.0 reports activity natively through
-[OSC 7501](https://www.superlogical.com/rex/docs/build/program-status).
-Start ordinary interactive `pi` in Rex; no extra extension or agent hooks are
-needed. Rex automatically receives working, waiting-for-input, done, error, and
-idle states. Completion is reported only when the full run settles; cancellation
-reports idle. Prompts and model output are never included.
-
-Enable terminal/program-activity notifications in Rex and allow notifications
-in **macOS System Settings → Notifications → Rex**. To check background delivery,
-start a Pi task and switch to another app before it finishes. Live working status
-and enabled Rex preferences are verified; background banners remain a manual check.
-
-If activity is missing, run Pi directly in Rex without tmux/screen and check that
-`PI_PROGRAM_STATUS` is not `0`.
-
-## Worktrees
-
-Requires a local Rex terminal and Git. Every action asks in Rex's command
-palette (control API revision 17 or newer), so none needs `fzf`, a menu
-session or **Remote Control**. Actions also
-appear under **Worktrees** in the **Cmd+Shift+P** command palette.
-
-Use **one session per project → one tab per worktree → panes for programs**.
-Rex's CLI/API calls tabs “windows”; these are not separate macOS windows.
-
-| Key | Action |
-| --- | --- |
-| **Cmd+Shift+K** | Pick a listed project, or type a checkout path; focus its checkout's tab or open it in the project's session. Works from any pane. |
-| **Cmd+Shift+N** | Type a branch name; track a matching fetched remote branch, otherwise create it from **local `main`**. Open its worktree as a focused tab in the project's session. No fetch. |
-| **Cmd+Shift+O** | Pick one of the project's worktrees, or a local branch without one. Focus its tab, reopen it, or create its worktree. |
-| **Cmd+Shift+Backspace** | Confirm closing the worktree's tab, stopping its programs, and removing its checkout. Other tabs stay open. Keep the branch. |
-| **Cmd+K** | Switch between Rex sessions. |
-
-Every Ctrl key still reaches the shell, Neovim, and Pi. Custom bindings live in
-`init.lua`; `rex keymap` lists configured bindings, not Rex's app defaults.
-
-Worktrees are siblings of the primary checkout: branch `feat/rex/example` in
-`dev` gets directory `dev-feat-rex-example` and tab `feat/rex/example` inside
-session `dev`. The primary checkout gets a tab named after its branch, usually
-`main`. Each new tab starts one ordinary shell; split it into panes as needed.
-Pi does not start automatically. Session and tab labels can be renamed: terminal
-directories, not labels, identify the project and worktree.
-
-Palette prompts: type to filter or edit, Return to choose, Esc to cancel.
-Cancelling, or leaving a prompt unanswered for five minutes, does nothing.
-Prompts appear in every connected Rex app, including other devices; the first
-answer wins. If no app can show one, or another prompt is already open, the
-action stops and Rex shows why.
-
-### New
-
-New matches the full branch name: `feat/example` uses `origin/feat/example`
-(or the sole matching remote) and sets it as the upstream. Multiple matching
-remotes stop the action instead of guessing or falling back to `main`. Fetch
-first if the branch is not known locally.
-
-A blank name does nothing. An invalid name, or one whose worktree directory
-already exists, asks again with your text kept and **Invalid name** or
-**Folder exists** as the title. A local branch that already exists offers
-**Open** (its existing tab, or a new worktree from the branch as it is; never
-reset) or **Choose another name**.
-
-Rex shows a prompt's title inside its text field, so titles stay short; the
-project's name is in the placeholder and on the **Create in …** row. The
-prompt's width is set by the Rex app; actions can't change it.
-
-### Open
-
-Open, titled **Worktrees**, lists the project's worktrees, each with its
-branch and directory, then the local branches without one, newest commit
-first. A worktree whose directory is gone is marked `missing`. Open reads two
-Git lists and never fetches. Return focuses the worktree's tab, reopens a
-closed worktree as one shell tab, or creates the worktree for a branch. Open
-checks the tabs again after you choose, so a tab opened meanwhile is focused
-rather than duplicated.
-
-### Delete
-
-Delete asks **Delete**, with **Cancel** first. The other row names the branch,
-the project and the checkout's path, and lists what it will stop: foreground
-programs in the tab's panes and agents still working or waiting, such as
-`stops nvim, Claude (waiting)`. When ignored files will go with the checkout it
-names up to three, such as `deletes ignored .env, node_modules/`. Esc cancels.
-
-### Projects
-
-Projects are the checkouts listed in the `projects` table at the top of
-`init.lua`; nothing is scanned or recorded at runtime:
-
-```lua
-local projects = {
-  "~/code/github.com/hrmnjt/dev",
-  "~/code/work/doh/some-service",
-}
-```
-
-List primary checkouts with absolute or `~/` paths, then check and reload.
-
-**Cmd+Shift+K** asks **Project**: listed projects with open sessions first and
-the current one last, each marked `session open`, `session closed`,
-`current session` or `missing`. Choosing one focuses its primary checkout's tab,
-or opens that tab in the project's session (or a new session). Or type an
-absolute or `~/` path inside any Git checkout and press Return: Projects
-switches to that checkout's tab or opens it the same way. A typed path is used
-once and never added to the list.
-
-From a terminal outside any Git checkout, **Cmd+Shift+N** and **Cmd+Shift+O**
-ask for the project first, from the same list.
-
-### Safety and recovery
-
-- The focused terminal's directory determines the repository; outside Git, New
-  and Open use the chosen project. Remote terminals are refused; sessions and
-  tabs are found by terminal directory, not label.
-- Delete only acts on the focused terminal's own worktree and never offers the
-  project picker. It refuses primary, dirty, locked, submodule, and
-  mixed-directory tabs, duplicate worktree tabs, and unknown/remote blocks in
-  the target tab. It also refuses a worktree with an unfinished rebase, merge,
-  cherry-pick, revert or bisect, and a detached HEAD whose commits no branch or
-  tag keeps. It never uses `--force` or deletes a branch. Git deletes ignored
-  files with the checkout, so the confirmation names them.
-- Delete closes only the target tab, for real, **before** Git removes the
-  checkout; sibling tabs and their programs remain untouched. When deleting the
-  last tab, it first opens and focuses a primary-checkout shell tab to keep the
-  project session usable. `git worktree remove` runs detached, so it finishes
-  even if the action is stopped or the config reloads. If Git refuses removal,
-  Delete says why; the checkout and branch remain and the tab is closed, so
-  reopen it with **Cmd+Shift+O**.
-- **Shift+Cmd+T** (Rex's Undo Close) reopens the pane or tab you closed most
-  recently, with its programs, for about a minute. Delete's close can't be
-  undone, by design.
-
-### Restart and resume
-
-Rex keeps sessions on its server. After a Rex server restart, Session Restore
-brings back every session, tab and pane with its label and directory; nothing
-here recreates them. A pane's program comes back only if it reported how to
-resume and a rule in `init.lua` trusts it:
-
-- **Pi** resumes in the same session, from Pi releases after 1.6.1, which
-  report their resume command themselves.
-- **Claude Code** on the Mac resumes in the same conversation once Rex's hook
-  is installed with `rex skill setup`. Claude in a Gondolin VM can't report
-  (no Mac environment reaches the VM), so it comes back as a shell in its
-  worktree; run `claude -c` there.
-- Both resume only in projects under `~/code`. Codex, OpenCode, Gemini CLI,
-  Copilot CLI and Crush never resume. Every other pane comes back as a shell
-  in its folder.
-
-`rex config check` lists the rules in force. To see why a pane's program
-didn't resume, run `rex block call -b "$REX_BLOCK" program_resume_records` in
-that pane and read its `untrusted_reason`. A missing worktree tab reopens from
-**Cmd+Shift+O**, and a missing project session from **Cmd+Shift+K**.
-
-## Checks
-
-`just test` runs disposable real-Git fixtures with mocked Rex sessions, tabs
-and palette prompts. Inside a Rex terminal the suite runs through Rex itself
-and needs a running server; elsewhere it runs under LuaJIT with a stand-in for
-Rex's runtime (`_tests/rex/runtime.lua`). It never changes real sessions.
-Real shortcuts, palette interaction, tab selection, tab-only program shutdown,
-and resuming programs after a restart still need interactive verification.
-
-To try a branch's actions before deploying them, run its `init.lua` from a Rex
-terminal; the actions then load the `worktrees.lua` beside it, never the
-deployed copy:
+To try a branch's actions before deploying, run its `init.lua` from a Rex
+terminal; it loads the `worktrees.lua` beside it, never the deployed one:
 
 ```bash
 rex do ~/code/github.com/hrmnjt/dev-feat-rex-example/rex/.config/rex/init.lua \
   --action worktree_open   # or worktree_new, worktree_delete, project_switch
 ```
 
-A trial's final tab focus is a client action sent from the CLI, so it needs
-**Remote Control** and may need `-C <client>` from `rex client ls`; the
-deployed shortcuts need neither.
+The trial's last step, focusing the tab, needs **Remote Control** and may need
+`-C <client>`; the deployed shortcuts need neither.
 
-After editing `init.lua`, including the project list, run `rex config check`
-and `rex --autostart=false config reload`. Changes to `worktrees.lua` take
-effect the next time an action runs. Lua reload does not apply native
-preferences or re-import themes.
+`just test` runs the actions against real Git in throwaway repositories with
+Rex mocked: inside a Rex terminal through Rex itself, elsewhere under LuaJIT.
+Shortcuts, the palette and resume after a restart still need trying by hand.
 
-[Configuration guide](https://www.superlogical.com/rex/docs/customize/config) ·
+[Configuration](https://www.superlogical.com/rex/docs/customize/config) ·
 [Lua API](https://www.superlogical.com/rex/docs/reference/lua) ·
-[Themes](../THEMES.md)
+[Program status](https://www.superlogical.com/rex/docs/build/program-status)
