@@ -5,9 +5,11 @@
     excludesFile = ~/.config/git/ignore
 
 [fetch]
+    # Drop remote-tracking branches that are gone upstream, on every fetch.
     prune = true
 
 [pull]
+    # A pull fast-forwards or stops; it never creates a merge commit.
     ff = only
 
 # Automatically use personal config in personal repos

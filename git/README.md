@@ -1,84 +1,23 @@
-# git config
+# Git
 
-Layered git config with path-based identity switching via `includeIf`.
-Instead of a single `.gitconfig` with a hardcoded identity, the main config
-conditionally includes identity files based on where the repo lives on disk.
+A layered config: `config` holds the defaults and, by where a repository
+lives, includes the file with its identity.
 
-## Configuration
+| File | Holds |
+|---|---|
+| `config` | The defaults and the `includeIf "gitdir:<directory>/"` rules |
+| `config.personal`, `config.work` | One `[user]` each |
+| `ignore` | The global ignore file |
 
-```
-git/
-└── .config/git/
-    ├── config            # Global defaults + includeIf rules
-    ├── config.personal   # [user] name=hrmnjt email=harman@hrmnjt.dev
-    ├── config.work       # [user] name=Harmanjeet Singh Nagi email=hanagi@doh.gov.ae
-    └── ignore            # Global gitignore (macOS junk, vim swaps, Claude local settings)
-```
+- **A new identity** is one more `includeIf` entry and its file. Outside the
+  listed directories no identity is set.
+- **Agent VMs** take their identity rules and Git settings from `config`, and
+  refuse any other kind of `includeIf` condition
+  ([Gondolin](../gondolin/README.md#boundaries-and-persistence)).
+- **`git pull` prunes and only fast-forwards;** it never makes a merge commit.
+- **GitHub over SSH:** `./_scripts/sshsetup.ts` creates or reuses the key, adds
+  its own block to `~/.ssh/config` without replacing existing hosts, and loads
+  the key into the agent. Give it a key path to use an existing key.
 
-**config** sets `init.defaultBranch = main`, prunes deleted remote-tracking
-branches whenever Git fetches, requires pulls to fast-forward, enables `rerere`,
-uses `zdiff3` conflict markers, and applies these host identity rules:
-
-```ini
-[includeIf "gitdir:~/code/github.com/hrmnjt/"]
-    path = ~/.config/git/config.personal
-[includeIf "gitdir:~/code/work/"]
-    path = ~/.config/git/config.work
-```
-
-Agent VMs follow the same rules: the Gondolin launcher reads them from this
-file, so a new identity is one more `includeIf "gitdir:<directory>/"` entry. It
-refuses any other kind of condition instead of guessing. What reaches the guest
-is in the [Gondolin guide](../gondolin/README.md).
-
-GitHub SSH remotes are rewritten to HTTPS in the guest, using the scoped
-Keychain-backed token placeholder; no host SSH agent is forwarded. Host SSH/gh
-configuration stays unchanged. Hooks and the guest global config are read-only;
-repo `.git/config` is writable, including the accepted `core.hooksPath` risk when
-host Git later runs. See [shared policy and GitHub rulesets](../gondolin/README.md).
-
-## Pull behavior
-
-The tracked defaults make a plain pull equivalent to using `--prune --ff-only`:
-
-```bash
-git pull
-```
-
-`fetch.prune = true` removes stale remote-tracking branches during the fetch
-stage, while `pull.ff = only` refuses a pull that would create a merge commit.
-Git still updates only the current branch from its configured upstream.
-
-## Global ignores
-
-`ignore` excludes macOS junk, Vim swap files, and
-`**/.claude/settings.local.json`. Claude Code may create that optional file
-when saving project-specific permissions; keep these machine-local exceptions
-out of commits across all repositories. This rule does not ignore the shared
-`.claude/settings.json` or the Stow-managed user settings.
-
-`**/.claude/.cc-writes/` also excludes local Claude scratch output at any
-repository depth. Keep this disposable state out of commits without ignoring
-the rest of a project's `.claude/` directory.
-
-## GitHub SSH setup
-
-`./_scripts/sshsetup.ts` (from the repository root) creates or reuses the dated
-GitHub key, adds a managed Keychain preference block without replacing existing
-host identities, and reuses a reachable SSH agent (including an empty one).
-A private agent is started only when the existing one cannot be reached.
-An existing key can be selected with `./_scripts/sshsetup.ts /path/to/key`;
-its public half must also exist.
-
-The helper runs on the Mac and changes SSH configuration/Keychain state.
-Existing `IdentityFile` entries remain unchanged; their key choice may need
-adjustment when generating a new key. Real authentication/reboot behavior is
-separate from the disposable script checks.
-
-## Deploy
-
-```bash
-just stowall
-```
-
-To verify: `git config --list --show-origin` from a personal and work repo.
+Deploy with `just stowall`. To check, run `git config --list --show-origin` in
+a personal and in a work repository.

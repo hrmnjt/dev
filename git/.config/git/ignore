@@ -2,6 +2,8 @@
 *.swp
 *.swo
 
+# Claude Code's per-machine project permissions. The shared
+# .claude/settings.json stays tracked.
 **/.claude/settings.local.json
 
 # Local Claude scratch output, not project source.
