@@ -1,170 +1,117 @@
-# Pi agent package
+# Pi
 
-Pi runs on the Mac. The Gondolin extension routes model filesystem/shell tools
-into a **Gondolin VM**. User `!` and `!!` stay on the Mac. See [shared VM setup,
-credentials, image and branch trials](../gondolin/README.md).
+## What it is
 
-## Configuration
+Pi runs on the Mac. Its Gondolin extension sends the model's file and shell
+tools into a [Gondolin VM](../gondolin/README.md); `!` and `!!` stay on the Mac.
 
-`pi/.pi/agent/` contains intentional settings, seven focused extensions and the
-Gruvbox and Nord themes. Mutable settings, authentication, sessions and dependencies remain
-host-local, not Stow source. `--no-folding` keeps `~/.pi` a real directory.
+`pi/.pi/agent/` tracks a settings template, seven extensions and the Gruvbox
+and Nord themes. Settings, sign-in, sessions and dependencies are Pi's own
+files on the Mac, never Stow sources; `--no-folding` keeps `~/.pi` a real
+directory. Plain `pi` comes from Pi's installer and discovers the extensions.
 
-The template preserves `openai/gpt-6.1-sol/high`, its exact-model override, the
-existing two llama.cpp choices, fullscreen and `gruvbox-dark/gruvbox-dark`.
-Direct tools `read`, `write`, `edit`, `bash` plus codemode `on` remain enabled.
-The MCP, codemode, tool-search and llama.cpp built-ins stay enabled.
+**Before typing anything, also after an update, check that the footer shows
+`VM <id>`.** The extension sets it once the VM is ready. If it is missing, quit
+without typing: Pi starts with Mac tools when the extension did not load. Once
+loaded, a VM that fails to start shuts Pi down; nothing falls back to the Mac.
 
-Plain `pi` comes from Pi's installer and auto-discovers the Stow-deployed
-`~/.pi/agent/extensions/gondolin.ts`. It also discovers other global extensions
-and trusted project extensions, so review them. Before typing anything, including after updates, check that the
-footer shows `VM <id>`; the extension sets it once the VM is ready. If it's
-missing, quit without typing: Pi can start with Mac tools if the extension
-didn't load, and an unregistered `/gondolin` would then reach the model as a
-prompt. Once loaded, the extension shuts Pi down on VM startup failure rather
-than falling back to the Mac.
+## Use
 
-## VM tools — `extensions/gondolin.ts`
+| Extension | What it adds |
+| --- | --- |
+| `gondolin.ts` | `read`, `write`, `edit` and `bash` in the VM; `/gondolin` reports the VM and workspace |
+| `uv.ts` | Refuses `pip`, `poetry` and `python -m pip`, `venv` or `py_compile`, also behind `sudo` or `env`; `/uv-help` |
+| `review-summary.ts` | `/review-summary [rubric] [base]` |
+| `answer.ts` | `/answer`: a form for the questions in the last reply |
+| `clipboard-image.ts` | Ctrl+V attaches the clipboard image; pick a model that reads images |
+| `caffeinate.ts` | Keeps the Mac awake while work is active; not the display |
+| `exit.ts` | `/exit` shuts down through `ctx.shutdown()`, so the VM is cleaned up |
 
-Based on Pi 1.4's official Gondolin example, using the SDK's tool definitions and
-operation interfaces rather than replacing tool schemas, edits or serializers.
-All direct/nested/codemode `read`, `write`, `edit` and `bash` calls use the same
-VM. Reads are streamed and bounded to regular files up to 64 MiB; `~` means
-the guest home, not the Mac home. Use guest Bash to inspect larger logs.
-Unsupported tools (including host `powershell`, `grep`, `find`, `ls` and MCP
-operations) are blocked; use guest Bash's `rg`, `find` and `ls`. The
-[uv guard](#uv-guard--extensionsuvts) rejects pip/poetry commands before they
-reach the VM; the image includes pinned `uv`.
-The briefing it adds to every system prompt is `extensions/lib/gondolin-prompt.md`.
-
-One VM starts per session and closes on shutdown/reload/replacement. The
-whole worktree and common Git directory retain their host paths. See the
-[shared boundaries and persistence](../gondolin/README.md#boundaries-and-persistence)
-for protected paths, identity, credentials, network access and the accepted
-writable `.git/config` risk.
-
-`/gondolin` reports the VM, workspace and common Git directory. Docs/examples
-are available read-only at **`/pi/docs`** and **`/pi/examples`**, not host install
-paths.
-
-### Bash overflow
-
-Read complete Bash output through `read` or guest Bash at the returned
-`/pi-output/...` path. This private read-only mount exposes only trusted Bash
-logs from the current session, not the host temp directory. Owned logs are
-removed on clean shutdown; crashes can leave artifacts.
-
-Codemode's own host overflow files are not a general host-read bridge: filter
-large results inside scripts instead.
+- **Review:** `/review-summary` sends the commits, changed files and diff stat
+  from the merge base to `HEAD` (base `main` unless named), then one rubric from
+  `extensions/lib/rubrics/`, `data` by default. A rubric is a Markdown file
+  named by what you type; edit it or add one. The folder is read on every run.
+- **Large output:** read the whole of a long Bash result at the `/pi-output/...`
+  path it returns. Filter large codemode results inside the script.
+- **Codemode** is `on`, not `only`: batch independent calls with
+  `Promise.allSettled`. A write that completed is not rolled back when a later
+  step fails.
+- **Docs:** Pi's own documentation and examples are in the VM at `/pi/docs` and
+  `/pi/examples`.
+- **Rex:** Pi reports its status natively; see [Rex](../rex/README.md).
 
 ### Sessions
 
-`pi -c`, `pi -r` and `/resume` use Pi's usual session store
-(`~/.pi/agent/sessions/`, grouped by working directory).
+`pi -c`, `pi -r` and `/resume` use Pi's own store on the Mac,
+`~/.pi/agent/sessions/`, grouped by working directory.
 
-Worktree files keep their paths in the VM. Files outside the worktree, old
-scratch or overflow-log paths, and Mac-built binaries such as `.venv` are not
-available there.
+### Local models and themes
 
-## Retained tools and commands
+Run `llm start` on the Mac, then `/login llama.cpp` once in Pi and accept the
+local URL. `/llama` downloads, loads and unloads models; loaded ones appear in
+`/model` ([llama.cpp](../llama/README.md)). After `just theme nord`, pick `nord`
+in Pi's settings: the choice is in Pi's own `settings.json`
+([Themes](../THEMES.md)).
 
-### Codemode and tool search — built-in
+## Boundaries
 
-Codemode is `on`, not `only`: direct tools remain declared. Use it to batch
-independent calls with `Promise.allSettled`, chain calls and return filtered
-results. It delegates through the same VM overrides; it is not a shell escape.
-Completed writes are not rolled back if a script later fails. No extra MCP
-service, classifier, or image model is enabled.
+What a VM can reach is described once, in the
+[Gondolin guide](../gondolin/README.md#boundaries-and-persistence). Specific to Pi:
 
-### Caffeinate — `extensions/caffeinate.ts`
+- **One VM per session**, closed on shutdown, reload or replacement. Direct,
+  nested and codemode calls all go through it; codemode is not a shell escape.
+- **Reads** are streamed and limited to regular files up to 64 MiB. `~` is the
+  guest home, not the Mac's. Files outside the worktree and Mac-built binaries
+  such as `.venv` are not there.
+- **Other tools are blocked:** host `powershell`, `grep`, `find`, `ls` and every
+  MCP tool. Use `rg`, `find` and `ls` through guest Bash. MCP servers in
+  `mcp.json` still run on the Mac; opening them to the model is a separate
+  decision.
+- **`/pi-output`** shows only this session's Bash logs, read-only, not the Mac's
+  temp directory. A crash can leave logs behind.
+- **Clipboard:** only image files Pi itself created for a paste are attached,
+  then removed. Nothing is mounted for it.
+- **Kept on the Mac:** the llama.cpp router and model cache, Pi's sign-in, and
+  `caffeinate`, which offers the model no tool.
+- **The `uv` guard is a nudge, not a boundary:** `bash -c "pip …"` gets past it.
+- **Pi's own sources** under `.pi` are read-only in every VM. Changing an
+  extension, theme or the template is an edit on the Mac. Session material
+  stays local unless you approve a cloud handoff.
 
-The trusted host extension asserts macOS idle-sleep prevention while work is
-active and cleans up on settlement/shutdown. It does not keep the display on,
-is inactive off macOS, and exposes no model-callable host process tool.
+## Change it
 
-### Clipboard images — `extensions/clipboard-image.ts`
+### Deploy
 
-Keep Pi's Ctrl+V attachment flow: intercept only Pi-generated regular temporary
-image files on interactive user input, turn them into image blocks, then remove
-the temporary path/file. Host clipboard images do not need a VM mount. Select an
-image-capable model. Claude uses the separate images-only proxy instead.
-
-### Answer — `extensions/answer.ts`
-
-`/answer` extracts questions from the latest successful assistant response using
-the selected authenticated model, then opens the terminal Q&A form. Tab/Shift+Tab,
-multiline answers, submit confirmation and cancellation remain unchanged. Busy,
-non-TUI, incomplete, malformed or oversized input is rejected; branch/model
-changes cannot submit stale results. No model fallback.
-
-### Review summary — `extensions/review-summary.ts`
-
-```text
-/review-summary [rubric] [base]
-```
-
-Sends a review kickoff for the pinned range from the merge base to `HEAD`,
-default base `main`: the commits, changed files and diff stat, then one rubric
-from `extensions/lib/rubrics/`, default `data`. A rubric is a Markdown file
-named by what you type; edit it, or add one. The folder is read on every run.
-
-### uv guard — `extensions/uv.ts`
-
-Keeps Python work uv-first. Gondolin's bash tool refuses `pip`, `poetry` and
-`python -m pip`, `venv` or `py_compile` before the VM runs them, also behind `sudo`
-or `env`; quoted text and here-documents are data. `/uv-help` sends the table.
-
-### Exit — `extensions/exit.ts`
-
-`/exit` uses `ctx.shutdown()`, never `process.exit()`, allowing VM cleanup.
-
-### Rex
-
-Pi reports OSC 7501 natively; no host hook or extra status extension is required.
-The VM does not wrap the host UI in tmux. See [Rex](../rex/README.md) for
-notifications/shortcuts. Workspace creation and management remain user operations.
-
-## Deploy
-
-Quit all Pi and Claude sessions, then run **on the Mac from the primary
-checkout**, not from a worktree or model tool:
+Quit all Pi and Claude sessions, then on the Mac, from the primary checkout:
 
 ```bash
-cd ~/code/github.com/hrmnjt/dev
 just stowall
 npm ci --prefix ~/.config/gondolin
-agent-vm build docker   # only when the image is not already built
+agent-vm build podman   # only when the image is not already built
+cp -n ~/.pi/agent/settings.template.json ~/.pi/agent/settings.json   # first time only
 ```
 
-`just doctor` warns about any auto-discovered extension that isn't a Stow link
-into this checkout, and about a `pi` on PATH that isn't the installer's. Doctor
-can't see zsh functions or aliases; run `type -a pi` if in doubt. Start `pi`
-from a project and check that the footer shows `VM <id>` before typing anything.
-`pi update` runs on the Mac and needs neither Stow nor an image rebuild.
+Start `pi` in a project and check the footer. `just doctor` warns about an
+auto-discovered extension that is not a Stow link into this checkout and about
+a `pi` on `PATH` that is not the installer's; it cannot see zsh functions, so
+run `type -a pi` if in doubt. `pi update` needs neither Stow nor a rebuild.
 
-For a fresh Pi agent directory only:
+### Extensions
+
+Read the installed Pi documentation before changing one, exit with
+`ctx.shutdown()` and keep every model tool in the VM (`AGENTS.md`). After an
+edit, `/reload` or restart Pi. The briefing added to every system prompt is
+`extensions/lib/gondolin-prompt.md`. The [checks](../gondolin/README.md#checks)
+are shared with the launcher.
+
+To try a branch's extensions without deploying, prepare `config` and the image
+as in the [Gondolin guide](../gondolin/README.md#change-it), then in that shell:
 
 ```bash
-cp ~/.pi/agent/settings.template.json ~/.pi/agent/settings.json
+profile=$(mktemp -d) && agent="$PWD/pi/.pi/agent" && mkdir "$profile/extensions"
+cp "$agent/settings.template.json" "$profile/settings.json"
+ln -s "$agent"/extensions/*.ts "$profile/extensions/" && ln -s "$agent/themes" "$profile/"
+AGENT_VM_CONFIG="$config" PI_CODING_AGENT_DIR="$profile" \
+  PI_CODING_AGENT_SESSION_DIR="$profile/sessions" ~/.pi/agent/bin/pi --no-approve
+rm -r "$profile"   # after checking the footer shows VM <id>, without sending a prompt
 ```
-
-MCP servers from `mcp.json` run on the Mac, and the tool guard blocks their
-tools. Opening that boundary is a separate decision.
-
-## Checks
-
-Use the [shared VM/Pi checks](../gondolin/README.md#checks) for dependencies,
-SDK discovery, unit tests and opt-in host integration.
-
-## Local models and themes
-
-The host llama.cpp router remains independent of the guest. From the host shell
-run `llm start`, then `/login llama.cpp` once in Pi, accepting the local default
-URL. `/llama` downloads/loads/unloads models; loaded model IDs appear in `/model`.
-Do not expose the router or model cache to the VM. See [llama.cpp](../llama/README.md).
-
-Themes are discovered under `~/.pi/agent/themes/`; `gruvbox-dark` remains the
-tracked choice. After `just theme nord`, pick `nord` in Pi's settings; the
-choice stays in host-local `settings.json`. See [Themes](../THEMES.md). New Pi source/config resources are read-only to VM tools;
-changes to those protected trees require a deliberate host edit/deployment,
-not an agent bypass. Keep private session material local unless a cloud handoff is approved.

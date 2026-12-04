@@ -1,123 +1,110 @@
-# Claude Code in Gondolin
+# Claude Code
 
-Typed `claude` starts Claude Code pinned **inside the guest image**. See
-[shared setup and branch trials](../gondolin/README.md). The Homebrew Mac CLI and
-desktop app stay installed with their own settings; see [Mac CLI](#mac-cli).
+## What it is
 
-## Configuration
+Typed `claude` starts Claude Code inside a [Gondolin VM](../gondolin/README.md),
+at the version pinned in the image. The Homebrew Mac CLI and the desktop app
+stay installed with settings of their own; see [Mac CLI](#mac-cli).
 
-Stow deploys `claude/.config/agent-vm/claude/` to
-`~/.config/agent-vm/claude/`. Bypass settings never reach the host's `~/.claude`,
-so the Mac CLI cannot inherit this VM policy.
+| Tracked folder | Deployed to | For |
+| --- | --- | --- |
+| `claude/.config/agent-vm/claude/` | `~/.config/agent-vm/claude/` | The VM: settings and themes |
+| `claude/.claude/` | `~/.claude/` | The Mac CLI: settings, `CLAUDE.md`, `statusline.ts` |
 
-The shared launcher copies only tracked settings, instructions, the status line
-script and theme bytes into a read-only guest provider. The script is the Mac's
-`claude/.claude/statusline.ts`; the instructions are its `CLAUDE.md` followed by
-the VM-only lines in `gondolin/.config/gondolin/claude-vm.md`. No Mac Claude
-credentials, plugins, hooks, sessions or configuration directory are mounted.
-
-- Runs as UID 1000 in `bypassPermissions` mode (`--dangerously-skip-permissions`);
-  nested Claude Bash sandboxing is off because Gondolin is the boundary.
-- Starts on Fable 5.2 at `xhigh` effort; Opus keeps its saved `xhigh`.
-- Status line: `model | effort | folder | branch | ctx N% | preview PORT`, in the guest.
-- The theme follows `just theme` at launch ([Themes](../THEMES.md)): the tracked
-  settings name Gruvbox Dark Hard, and the launcher serves `custom:nord` instead
-  when Nord is selected. Managed settings fix it, so `/theme` can't change it;
-  restart `claude` after a switch.
-- No Claude Git attribution. Remote Control and its push
-  notifications need a full-scope `/login` token; `setup-token` tokens are
-  inference-only, so they are not configured. Use Claude Code on the web instead.
-- First-run onboarding and the bypass-mode confirmation are skipped. Claude's
-  folder-trust dialog still appears once per new worktree path.
-- Claude's built-in `--worktree` writes under `.claude/worktrees/`, which is
-  read-only in the VM; create worktrees with the Rex shortcuts instead.
-- Auto-updates disabled; upgrades mean pin bumps, an image rebuild and a host check.
-- No host command hooks. Native OSC 7501 goes directly through the
-  PTY to Rex; no host RPC/socket access is given to the guest.
-- Global settings, instructions and themes are read-only, and so are workspace
-  `.claude` trees. History and memory live in `claude-state`; see [Use](#use).
+The launcher serves the guest only tracked files, read-only: the VM settings
+and themes, the Mac's `CLAUDE.md` followed by the VM-only lines in
+`gondolin/.config/gondolin/claude-vm.md`, and `statusline.ts`. The VM's bypass
+settings never reach `~/.claude`, so the Mac CLI cannot inherit them.
 
 ## Use
 
 ```bash
-claude
-claude --resume
-claude --preview 3000
-claude setup-token
+claude                      # in the VM
+claude --resume             # this project's sessions
+claude --preview 3000       # a guest port on a Mac-only port
+claude setup-token          # a throwaway VM, for the Keychain token
+/opt/homebrew/bin/claude    # the Mac CLI
 ```
 
-`setup-token` is the one explicit exception for credential setup: a throwaway VM
-with no host mounts or supplied tokens, not a login in the work VM. Open its URL on
-the Mac yourself; put the resulting token and actual expiry into Keychain Access
-as described in the shared guide. Never run `claude login` in a work VM.
+In the VM, Claude:
 
-Inside a session, edits, commits, branch pushes and PR creation operate on the
-live worktree. GitHub uses the scoped placeholder token over HTTPS, with no SSH
-agent; you review and merge under the main-branch ruleset. `Ctrl+V` uses the
-images-only host proxy; Playwright/Chromium and opt-in ingress come with the image.
+- starts on Fable 5.2 at `xhigh` effort; Opus keeps its saved `xhigh`;
+- shows `model | effort | folder | branch | ctx N% | preview PORT` on its status line;
+- follows `just theme` at launch ([Themes](../THEMES.md)). The theme is a
+  managed setting, so `/theme` cannot change it: restart `claude` after a switch;
+- skips first-run onboarding and the bypass-mode confirmation, but asks its
+  folder-trust question once per new worktree path;
+- pastes images with Ctrl+V and has Playwright and Chromium from the image;
+- adds no attribution to commits or PRs, and does not update itself.
 
-Sessions and memory live in
+Not available there: Remote Control, which needs a full `/login` token while
+`setup-token` gives an inference-only one (use Claude Code on the web); the
+built-in `--worktree`, which writes under the read-only `.claude/worktrees/`
+(use the Rex shortcuts); and the Mac's MCP servers, plugins and hooks.
+
+Sessions and memory are in
 `~/.local/state/agent-vm/<project key>/claude/home/claude-state`, shared by the
-project's worktrees; `claude --resume` lists only those. A Mac CLI session
-resumes on the Mac with `/opt/homebrew/bin/claude
---resume`. To continue one in the VM, copy it from its worktree; the worktree path,
-and so Claude's project folder name, is the same in the VM. Try one session first;
-the Mac copy is left unchanged:
+project's worktrees; `claude --resume` lists only those. To continue a Mac CLI
+session in the VM, copy it; the Mac copy stays as it is:
 
 ```bash
 enc=$(printf %s "$PWD" | sed 's/[^A-Za-z0-9]/-/g')
 ls -t ~/.claude/projects/$enc/*.jsonl | head
 key=$(printf %s "$(realpath "$(git rev-parse --path-format=absolute --git-common-dir)")" | shasum -a 256 | cut -c1-24)
 dest=~/.local/state/agent-vm/$key/claude/home/claude-state/projects/$enc
-mkdir -p "$dest" && cp ~/.claude/projects/$enc/<id>.jsonl "$dest"/
-claude --resume <id>
+mkdir -p "$dest" && cp ~/.claude/projects/$enc/<id>.jsonl "$dest"/ && claude --resume <id>
 ```
 
-The VM has no Mac MCP servers, plugins or hooks, files outside the worktree, or
-Mac-built binaries such as `.venv`.
+## Boundaries
 
-## Mac CLI
+What a VM can reach is described once, in the
+[Gondolin guide](../gondolin/README.md#boundaries-and-persistence). Specific to
+Claude:
 
-Homebrew still installs the Mac CLI (`claude-code`) and the desktop app
-(`claude`). Stow deploys `claude/.claude/` to `~/.claude/` for that CLI; the VM
-gets only the two files above. Typed `claude` runs the VM, so use the path:
+- It runs as UID 1000 in `bypassPermissions` mode, with its own Bash sandbox
+  off: the VM is the boundary.
+- Its settings, instructions and themes are read-only in the guest, and so is
+  every workspace `.claude` tree.
+- No Mac Claude credentials, plugins, hooks, sessions or configuration
+  directory are mounted, and no host command hook runs. Status reaches Rex
+  through the terminal alone.
+- Never run `claude login` in a work VM. `claude setup-token` is the one
+  exception: a VM with no mounts and no tokens, whose URL you open on the Mac.
 
-```bash
-/opt/homebrew/bin/claude
-/opt/homebrew/bin/claude doctor
-```
+### Mac CLI
 
-- Fable 5.2 at `xhigh` effort and the status line, both as in the VM.
-- Auto permission mode by default (`permissions.defaultMode: "auto"`), using
-  Claude Code's classifier for approval decisions rather than bypassing checks.
-- Native Gruvbox Dark Hard, even after `just theme nord`; Ghostty owns the
-  terminal background. Its theme is a key in the tracked `settings.json`, so a
-  switch would write through the Stow link; the Nord theme stays VM-only.
-- Host personal/work Git identity with `user.useConfigOnly`, no attribution,
-  Remote Control mobile notifications and Rex's `SessionStart` hook.
-- Outside-read blocking and mandatory Bash sandboxing, without exclusions or
-  unsandboxed retries. Hooks/plugins/MCP are outside the Bash sandbox.
+`/opt/homebrew/bin/claude` uses `~/.claude` and none of the above:
 
-## Web sessions
+- auto permission mode, with Claude Code's classifier deciding approvals;
+- a mandatory Bash sandbox without exclusions or unsandboxed retries, and no
+  reads outside the working directories. Hooks, plugins and MCP run outside it;
+- the Mac's Git identity by path, no attribution, Remote Control notifications
+  and Rex's `SessionStart` hook;
+- the same model, effort and status line as the VM, but Gruvbox whatever
+  `just theme` says: its theme is a key in the tracked settings file.
 
-Claude Code on the web remains a complement for phone, browser and unattended
-work. Configure reusable account-scoped environments at
-[claude.ai/code](https://claude.ai/code), independently of this VM:
+## Change it
 
-| Environment | Identity source |
+- **Settings** are the two `settings.json` files. Agent VMs cannot write
+  either, so edit them on the Mac; the VM picks its file up at the next launch.
+- **Model and effort** are `model` and the per-model `modelSettings` entry, in
+  both files.
+- **Claude's version in the VM** is a pin in `gondolin/.config/gondolin/pins.json`
+  and an image rebuild ([Gondolin](../gondolin/README.md#change-it)).
+- **The status line** is `claude/.claude/statusline.ts`, one copy for both.
+- **Instructions:** `claude/.claude/CLAUDE.md` for both, `claude-vm.md` for what
+  only applies in a VM.
+
+### Web sessions
+
+Claude Code on the web complements the VM for phone, browser and unattended
+work. Its environments at [claude.ai/code](https://claude.ai/code) inherit
+nothing from the Mac, so each sets `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL`,
+`GIT_COMMITTER_NAME` and `GIT_COMMITTER_EMAIL` itself:
+
+| Environment | Identity from |
 | --- | --- |
 | `hrmnjt-personal` | `git/.config/git/config.personal` |
 | `hrmnjt-work` | `git/.config/git/config.work` |
 
-Set `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL`, `GIT_COMMITTER_NAME` and
-`GIT_COMMITTER_EMAIL` explicitly there. Web environments do not inherit Mac
-path-based identity or local VM settings/themes. Provide personal instructions in
-the environment setup when needed; use the repository's shared `AGENTS.md`.
-Check `git var GIT_AUTHOR_IDENT`/`GIT_COMMITTER_IDENT` rather than rewriting old
-commits. An explicit branch name follows this repo's Conventional Commit-style
-branch naming; names are not enforcement.
-
-References: [devcontainer](https://code.claude.com/docs/en/devcontainer),
-[settings](https://code.claude.com/docs/en/settings),
-[terminal config](https://code.claude.com/docs/en/terminal-config),
-[cloud environments](https://code.claude.com/docs/en/cloud-environments).
+Check `git var GIT_AUTHOR_IDENT` there instead of rewriting commits later.
