@@ -5,10 +5,11 @@
 Pi runs on the Mac. Its Gondolin extension sends the model's file and shell
 tools into a [Gondolin VM](../gondolin/README.md); `!` and `!!` stay on the Mac.
 
-`pi/.pi/agent/` tracks a settings template, seven extensions and the Gruvbox
-and Nord themes. Settings, sign-in, sessions and dependencies are Pi's own
-files on the Mac, never Stow sources; `--no-folding` keeps `~/.pi` a real
-directory. Plain `pi` comes from Pi's installer and discovers the extensions.
+`pi/.pi/agent/` tracks a settings template, six extensions, links to the two
+review skills and the Gruvbox and Nord themes. Settings, sign-in, sessions and
+dependencies are Pi's own files on the Mac, never Stow sources; `--no-folding`
+keeps `~/.pi` a real directory. Plain `pi` comes from Pi's installer and
+discovers the extensions.
 
 **Before typing anything, also after an update, check that the footer shows
 `VM <id>`.** The extension sets it once the VM is ready. If it is missing, quit
@@ -21,16 +22,14 @@ loaded, a VM that fails to start shuts Pi down; nothing falls back to the Mac.
 | --- | --- |
 | `gondolin.ts` | `read`, `write`, `edit` and `bash` in the VM; `/gondolin` reports the VM and workspace |
 | `uv.ts` | Refuses `pip`, `poetry` and `python -m pip`, `venv` or `py_compile`, also behind `sudo` or `env`; `/uv-help` |
-| `review-summary.ts` | `/review-summary [rubric] [base]` |
 | `answer.ts` | `/answer`: a form for the questions in the last reply |
 | `clipboard-image.ts` | Ctrl+V attaches the clipboard image; pick a model that reads images |
 | `caffeinate.ts` | Keeps the Mac awake while work is active; not the display |
 | `exit.ts` | `/exit` shuts down through `ctx.shutdown()`, so the VM is cleaned up |
 
-- **Review:** `/review-summary` sends the commits, changed files and diff stat
-  from the merge base to `HEAD` (base `main` unless named), then one rubric from
-  `extensions/lib/rubrics/`, `data` by default. A rubric is a Markdown file
-  named by what you type; edit it or add one. The folder is read on every run.
+- **Review:** `/skill:review-data [base]` or `/skill:review-general [base]`, the
+  Claude package's skills ([Claude Code](../claude/README.md#change-it)). A
+  repository's own skills in `.agents/skills/` load once you trust the project.
 - **Large output:** read the whole of a long Bash result at the `/pi-output/...`
   path it returns. Filter large codemode results inside the script.
 - **Codemode** is `on`, not `only`: batch independent calls with

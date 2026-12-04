@@ -120,6 +120,7 @@ function linkConfig(home: string): void {
     fs.mkdirSync(directory, { recursive: true });
   relink("/etc/agent-config/claude/CLAUDE.md", `${home}/claude-state/CLAUDE.md`);
   relink("/etc/agent-config/claude/themes", `${home}/claude-state/themes`);
+  relink("/etc/agent-config/claude/skills", `${home}/claude-state/skills`);
   relink("/etc/agent-config/claude/settings.json", "/etc/claude-code/managed-settings.json");
 }
 

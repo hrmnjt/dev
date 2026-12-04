@@ -237,6 +237,17 @@ async function hostMounts(sdk, { agent, project, resources, outputDirectory }, d
   // line is blank; that must not stop a session.
   const statusLine = personal("statusline.ts");
   if (statusLine) await put("/claude/statusline.ts", fs.readFileSync(statusLine));
+  // The global skills: only the ones tracked in this checkout, one SKILL.md
+  // each. Never the Mac's other personal skills, nor what a link there names.
+  await memory.mkdir("/claude/skills", { recursive: true });
+  const skills = path.join(checkout, "claude/.claude/skills");
+  for (const entry of fs.existsSync(skills)
+    ? fs.readdirSync(skills, { withFileTypes: true })
+    : []) {
+    const file = path.join(skills, entry.name, "SKILL.md");
+    if (entry.isDirectory() && fs.lstatSync(file, { throwIfNoEntry: false })?.isFile())
+      await put(`/claude/skills/${entry.name}/SKILL.md`, fs.readFileSync(file));
+  }
   for (const theme of fs.readdirSync(path.join(source, "themes")).filter(f => f.endsWith(".json")))
     await put("/claude/themes/" + theme, fs.readFileSync(path.join(source, "themes", theme)));
   mounts["/etc/agent-config"] = new ReadonlyProvider(memory);

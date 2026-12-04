@@ -9,12 +9,12 @@ stay installed with settings of their own; see [Mac CLI](#mac-cli).
 | Tracked folder | Deployed to | For |
 | --- | --- | --- |
 | `claude/.config/agent-vm/claude/` | `~/.config/agent-vm/claude/` | The VM: settings and themes |
-| `claude/.claude/` | `~/.claude/` | The Mac CLI: settings, `CLAUDE.md`, `statusline.ts` |
+| `claude/.claude/` | `~/.claude/` | The Mac CLI: settings, `CLAUDE.md`, `statusline.ts`, `skills/` |
 
 The launcher serves the guest only tracked files, read-only: the VM settings
 and themes, the Mac's `CLAUDE.md` followed by the VM-only lines in
-`gondolin/.config/gondolin/claude-vm.md`, and `statusline.ts`. The VM's bypass
-settings never reach `~/.claude`, so the Mac CLI cannot inherit them.
+`gondolin/.config/gondolin/claude-vm.md`, `statusline.ts` and the skills. The
+VM's bypass settings never reach `~/.claude`, so the Mac CLI cannot inherit them.
 
 ## Use
 
@@ -35,6 +35,8 @@ In the VM, Claude:
 - skips first-run onboarding and the bypass-mode confirmation, but asks its
   folder-trust question once per new worktree path;
 - pastes images with Ctrl+V and has Playwright and Chromium from the image;
+- reviews a branch with `/review-data [base]` or `/review-general [base]`; the
+  same two skills run in the Mac CLI and, as `/skill:<name>`, in Pi;
 - adds no attribution to commits or PRs, and does not update itself.
 
 Not available there: Remote Control, which needs a full `/login` token while
@@ -65,6 +67,11 @@ Claude:
   off: the VM is the boundary.
 - Its settings, instructions and themes are read-only in the guest, and so is
   every workspace `.claude` tree.
+- A repository's own skills are the exception. Their files live in
+  `.agents/skills/<name>/`, which Pi reads too, and `.claude/skills/<name>` is
+  a link to that folder, so an agent can edit them. A Claude skill may carry
+  hooks and commands that run when it loads: read a skill's diff before using
+  it on that branch with the Mac CLI. A tracked skill of the same name wins.
 - No Mac Claude credentials, plugins, hooks, sessions or configuration
   directory are mounted, and no host command hook runs. Status reaches Rex
   through the terminal alone.
@@ -94,6 +101,9 @@ Claude:
 - **The status line** is `claude/.claude/statusline.ts`, one copy for both.
 - **Instructions:** `claude/.claude/CLAUDE.md` for both, `claude-vm.md` for what
   only applies in a VM.
+- **Skills** are `claude/.claude/skills/<name>/SKILL.md`, one file each; Pi has
+  them through the links in `pi/.pi/agent/skills/`. Keep
+  `disable-model-invocation`: Pi's model, in a VM, cannot read a file on the Mac.
 
 ### Web sessions
 
