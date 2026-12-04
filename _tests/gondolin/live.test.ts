@@ -57,13 +57,14 @@ test("live QEMU: non-root tools, linked mounts, locked paths, overflow mount, ca
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+  // The launcher runs from this checkout, where no SDK is installed: both
+  // sessions use the pinned copy `just deps` installs for the tests.
+  const sdk = await gondolinSdk();
   const before = Date.now();
   session = await createSession(
     { agent: "pi", cwd: linked, outputDirectory: output },
     {
-      // The launcher runs from this checkout, where no SDK is installed: use
-      // the pinned copy `just deps` installs for the tests.
-      sdk: await gondolinSdk(),
+      sdk,
       stateRoot: path.join(root, "state"),
       keychainValue: () => "github_pat_synthetic-never-sent",
     },
@@ -168,6 +169,7 @@ test("live QEMU: non-root tools, linked mounts, locked paths, overflow mount, ca
   const setup = await createSession(
     { agent: "claude", setupToken: true },
     {
+      sdk,
       keychainValue: () => {
         throw new Error("setup-token must not read Keychain");
       },
