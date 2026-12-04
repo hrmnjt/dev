@@ -77,7 +77,7 @@ gh auth status
 claude setup-token
 # Store its token/expiry and a scoped GitHub fine-grained token
 # in the documented Keychain entries; never log in inside a work VM.
-# Configure/verify main-branch GitHub rulesets yourself, including private-repo support.
+# Apply the main-branch rules; see "Changing the main-branch rules" below.
 agent-vm doctor
 # 10.3. Claude cloud execution remains complementary; see claude/README.md.
 # The Mac Claude Code CLI keeps its own settings; see claude/README.md#mac-cli.
@@ -160,6 +160,20 @@ Only `just fmt` changes tracked files. The first run of `check`, `fmt` or
 `just deps` again after a pin bump. All three run in the agent VM and in CI as
 well as on the Mac. The doctor is for the Mac only and boots no VM; see
 [VM checks](gondolin/README.md#checks) for the opt-in live VM test.
+
+#### Changing the main-branch rules
+
+`main` takes changes only through pull requests that pass both checks. The
+rules are `.github/rulesets/main.json`. GitHub does not read that file: after a
+change to it merges, apply it from the Mac, which agent VMs cannot do:
+
+```bash
+id=$(gh api repos/hrmnjt/dev/rulesets --jq '.[] | select(.name == "no-direct-push-to-main").id')
+gh api --method PUT "repos/hrmnjt/dev/rulesets/$id" --input .github/rulesets/main.json
+```
+
+The bypass list lets a repository admin merge a pull request past a check that
+is stuck: tick "bypass rules" in the pull request's merge box.
 
 #### Managing macOS defaults
 
