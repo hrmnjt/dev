@@ -1,3 +1,33 @@
+---
+name: review-data
+description: Review the commits on the current branch against a base branch as data-engineering work, covering the data model, naming, lineage, Databricks behaviour, data quality, security and cost. Writes a pull-request review with a summary, the tables affected, a verdict, prioritised findings and reviewer callouts. Use when asked to review a branch, a diff or a pull request before it merges. An optional argument names the base branch; the default is main.
+disable-model-invocation: true
+---
+
+# Review summary
+
+Review what the current branch adds on top of its base branch and write the
+report described under Output Format. This is a review: change no files.
+
+## Scope
+
+The base is the branch or ref named in the request. Without one, use `main`.
+
+1. Resolve the base. Use it as given when
+   `git rev-parse --verify --end-of-options "<base>^{commit}"` succeeds;
+   otherwise try `origin/<base>`. If neither exists, stop and say that
+   `git fetch origin` may be needed.
+2. Stop with one line, and no review, when `HEAD` is detached, when the
+   current branch is the base, when `git merge-base <base> HEAD` finds no
+   common ancestor, or when the merge base is `HEAD` (no new commits).
+3. Pin the range `<merge base>..<HEAD commit>`, both as full hashes. Review
+   that range, not a `HEAD` that moves later.
+4. List what is in it: `git log --format='%h %an: %s' <range>`,
+   `git diff --name-status <range>` and `git diff --stat <range>`.
+
+Say in one line which branch, base and merge base you are reviewing and how
+many commits, then continue.
+
 ## Review Guidelines
 
 Inspect the diff and the code around it with tools before writing the final
