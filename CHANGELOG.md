@@ -6,6 +6,9 @@ test transcripts and intermediate fixes live in `git log`; entries through
 
 ## 202612
 
+- 20261205: The rules for `main` are tracked in `.github/rulesets/main.json` and
+  applied from the Mac. A repository admin can merge a pull request past a
+  stuck check.
 - 20261204: Review is two global skills, `/review-data` and `/review-general`,
   in Claude Code (VM and Mac CLI) and as `/skill:review-data` in Pi; a base
   branch may follow. Pi's `/review-summary` extension and its rubrics are gone.
