@@ -6,6 +6,11 @@ test transcripts and intermediate fixes live in `git log`; entries through
 
 ## 202612
 
+- 20261204: Review is two global skills, `/review-data` and `/review-general`,
+  in Claude Code (VM and Mac CLI) and as `/skill:review-data` in Pi; a base
+  branch may follow. Pi's `/review-summary` extension and its rubrics are gone.
+  A repository can also carry its own skill in `.agents/skills/`, linked from
+  `.claude/skills/`.
 - 20261203: `claude --preview PORT` shows its Mac port on the status line and
   sets the address in the guest as `AGENT_PREVIEW_URL`.
 - 20261202: Claude Code starts on Fable 5.2 at `xhigh` effort, in the VM and in
