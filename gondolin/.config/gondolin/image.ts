@@ -38,20 +38,26 @@ export function requireImage() {
   }
   return { spec, directory };
 }
-export async function buildImage(runtime = "docker") {
+// What a test may put in place of the real thing.
+type BuildDependencies = {
+  sdk?: { buildAssets: (config: object, options: { outputDir: string }) => Promise<unknown> };
+  run?: (file: string, args: string[], options: object) => unknown;
+};
+export async function buildImage(runtime = "docker", dependencies: BuildDependencies = {}) {
   if (!["docker", "podman"].includes(runtime))
     throw new Error("Use: agent-vm build docker|podman (install and start it on the Mac first).");
-  const { execFileSync } = await import("node:child_process");
-  const { buildAssets } = await loadGondolin();
+  const run = dependencies.run ?? (await import("node:child_process")).execFileSync;
+  const { buildAssets } = dependencies.sdk ?? (await loadGondolin());
   const spec = imageSpec(),
     output = imageDirectory(spec);
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "agent-vm-build-"));
+  let staging;
   try {
     for (const file of ["Dockerfile", "pins.json", "guest"])
       fs.cpSync(path.join(CONFIG_DIR, file), path.join(scratch, file), { recursive: true });
     fs.writeFileSync(path.join(scratch, "agent-image.json"), JSON.stringify(spec));
     const tag = "agent-vm:" + spec.fingerprint.slice(0, 16);
-    execFileSync(
+    run(
       runtime,
       [
         "build",
@@ -67,8 +73,12 @@ export async function buildImage(runtime = "docker") {
       ],
       { stdio: "inherit" },
     );
-    // A failed rebuild must not leave a previous completion marker trusted.
-    fs.rmSync(path.join(output, "agent-image.json"), { force: true });
+    // Running VMs read this image's files until they exit, and the SDK writes
+    // over the files it finds. So build beside the image and swap whole folders:
+    // a file in use is unlinked, never rewritten. A failed build changes nothing.
+    fs.mkdirSync(path.dirname(output), { recursive: true });
+    staging = fs.mkdtempSync(output + ".");
+    const built = path.join(staging, "new");
     await buildAssets(
       {
         arch: spec.arch,
@@ -77,12 +87,15 @@ export async function buildImage(runtime = "docker") {
         oci: { image: tag, runtime, pullPolicy: "never" },
         runtimeDefaults: { rootfsMode: "cow" },
       },
-      { outputDir: output },
+      { outputDir: built },
     );
     // This marker is written only after the complete build, and checked again in-guest.
-    fs.writeFileSync(path.join(output, "agent-image.json"), JSON.stringify(spec, null, 2) + "\n");
+    fs.writeFileSync(path.join(built, "agent-image.json"), JSON.stringify(spec, null, 2) + "\n");
+    if (fs.existsSync(output)) fs.renameSync(output, path.join(staging, "old"));
+    fs.renameSync(built, output);
     console.log(`Built ${output}`);
   } finally {
+    if (staging) fs.rmSync(staging, { recursive: true, force: true });
     fs.rmSync(scratch, { recursive: true, force: true });
   }
 }

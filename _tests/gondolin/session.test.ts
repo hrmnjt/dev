@@ -7,7 +7,12 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { X509Certificate } from "node:crypto";
 import { createSession } from "../../gondolin/.config/gondolin/session.ts";
 import { probeAccess, trustCa } from "../../gondolin/.config/gondolin/guest/boot.ts";
-import { imageSpec } from "../../gondolin/.config/gondolin/image.ts";
+import {
+  buildImage,
+  imageDirectory,
+  imageSpec,
+  requireImage,
+} from "../../gondolin/.config/gondolin/image.ts";
 import { launchOptions } from "../../gondolin/.config/gondolin/cli.ts";
 import { loadGondolin } from "../../gondolin/.config/gondolin/sdk.ts";
 import { gondolinSdk, GONDOLIN_DEPS } from "./fixtures/sdk.ts";
@@ -659,6 +664,26 @@ test("already-cancelled startup never reads credentials or starts a VM", async t
   );
   assert.equal(reads, 0);
   assert.equal(f.specs.length, 0);
+});
+
+test("a rebuild leaves the image files of running VMs untouched and swaps in a complete image", async t => {
+  const rootfs = path.join(imageDirectory(), "rootfs.ext4");
+  fs.mkdirSync(path.dirname(rootfs), { recursive: true });
+  fs.writeFileSync(rootfs, "booted");
+  // A running VM: QEMU keeps the image it booted open as its disk's backing file.
+  const running = fs.openSync(rootfs, "r");
+  t.after(() => fs.closeSync(running));
+  // The SDK's last step writes each asset over whatever is at its destination.
+  const buildAssets = async (_config, { outputDir }) => {
+    fs.mkdirSync(outputDir, { recursive: true });
+    fs.writeFileSync(path.join(outputDir, "rootfs.ext4"), "rebuilt");
+    fs.writeFileSync(path.join(outputDir, "manifest.json"), "{}");
+  };
+  t.mock.method(console, "log", () => {});
+  await buildImage("docker", { sdk: { buildAssets }, run: () => {} });
+  assert.equal(fs.readFileSync(running, "utf8"), "booted");
+  assert.equal(fs.readFileSync(rootfs, "utf8"), "rebuilt");
+  assert.equal(requireImage().directory, imageDirectory());
 });
 
 test("image identity is pinned and command publication is opt-in", () => {
