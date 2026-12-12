@@ -397,11 +397,12 @@ function Workflow:create(tree)
   }
   if session then
     self:attach(session)
+    -- Rex makes the new tab the session's active one. Created unfocused, it
+    -- stays hidden: the app's session.select does not show a tab this new.
     local created = checked(self.rex.call("session.new_window", {
       session_id = session,
       window_label = window.window_label,
       layout = window.layout,
-      focus = false,
     }))
     return session, checked(created.window_id, "Rex did not return the new tab")
   end
