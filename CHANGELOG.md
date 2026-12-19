@@ -6,6 +6,9 @@ test transcripts and intermediate fixes live in `git log`; entries through
 
 ## 202612
 
+- 20261219: The Mac stays awake while Claude works in its VM, as it does for Pi,
+  when `claude` runs in Rex (background tasks count too) or Ghostty. It may
+  sleep again 30 seconds after the work stops; the display may sleep throughout.
 - 20261205: The rules for `main` are tracked in `.github/rulesets/main.json` and
   applied from the Mac. A repository admin can merge a pull request past a
   stuck check.

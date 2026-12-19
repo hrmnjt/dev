@@ -59,9 +59,8 @@ mkdir -p "$dest" && cp ~/.claude/projects/$enc/<id>.jsonl "$dest"/ && claude --r
 
 ## Boundaries
 
-What a VM can reach is described once, in the
-[Gondolin guide](../gondolin/README.md#boundaries-and-persistence). Specific to
-Claude:
+What a VM can reach is described once, in the [Gondolin
+guide](../gondolin/README.md#boundaries-and-persistence). Specific to Claude:
 
 - It runs as UID 1000 in `bypassPermissions` mode, with its own Bash sandbox
   off: the VM is the boundary.
@@ -74,7 +73,8 @@ Claude:
   it on that branch with the Mac CLI. A tracked skill of the same name wins.
 - No Mac Claude credentials, plugins, hooks, sessions or configuration
   directory are mounted, and no host command hook runs. Status reaches Rex
-  through the terminal alone.
+  through the terminal alone. On the way, the launcher reads it for one thing:
+  while it says working, `caffeinate` keeps the Mac, not its display, awake.
 - Never run `claude login` in a work VM. `claude setup-token` is the one
   exception: a VM with no mounts and no tokens, whose URL you open on the Mac.
 

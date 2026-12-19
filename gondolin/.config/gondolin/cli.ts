@@ -3,6 +3,7 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parsePreview, agentCommand } from "./policy.ts";
 import { buildImage, requireImage } from "./image.ts";
+import { keepAwake } from "./caffeinate.ts";
 import { credentialStatus } from "./credentials.ts";
 import { createSession } from "./session.ts";
 import { loadGondolin } from "./sdk.ts";
@@ -58,6 +59,7 @@ export async function main(argv = process.argv.slice(2)) {
   if (setupToken && preview) throw new Error("setup-token cannot publish previews.");
   const command = setupToken ? ["/usr/local/bin/claude", "setup-token"] : agentCommand(agent, args);
   let session;
+  const awake = keepAwake();
   const controller = new AbortController();
   const stop = () => controller.abort();
   process.on("SIGINT", stop);
@@ -76,12 +78,18 @@ export async function main(argv = process.argv.slice(2)) {
       stdout: terminal ? "pipe" : "inherit",
       stderr: terminal ? "pipe" : "inherit",
     });
-    if (terminal) proc.attach(process.stdin, process.stdout, process.stderr);
+    if (terminal) {
+      proc.attach(process.stdin, process.stdout, process.stderr);
+      // Only after attach: listening earlier starts the output before the
+      // terminal is piped, and the terminal never sees it.
+      proc.stdout.on("data", awake.read);
+    }
     const result = await proc;
     return result.exitCode;
   } finally {
     process.off("SIGINT", stop);
     process.off("SIGTERM", stop);
+    awake.close();
     await session?.close();
   }
 }
