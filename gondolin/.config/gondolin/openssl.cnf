@@ -1,0 +1,16 @@
+# Read by the launcher's Node (`--openssl-config` in the agent-vm and claude
+# commands); nothing else reads its `nodejs_conf` section. Gondolin 0.14.0's
+# HTTPS interception, run on Node linked to OpenSSL 4 (Homebrew's), hands out
+# TLS session tickets it then refuses: every second guest connection to a host
+# fails with "decrypt error". Issuing none makes every connection a full one.
+# Delete this file with the Gondolin upgrade that moves TLS to its native engine.
+nodejs_conf = openssl_init
+
+[openssl_init]
+ssl_conf = ssl_sect
+
+[ssl_sect]
+system_default = system_default_sect
+
+[system_default_sect]
+NumTickets = 0

@@ -105,7 +105,7 @@ side enforces all of it, not the agent's instructions.
 
 ```bash
 config="$PWD/gondolin/.config/gondolin" && npm ci --prefix "$config"
-node "$config/cli.ts" build podman && node "$config/cli.ts" claude
+node "$config/cli.ts" build podman && AGENT_VM_CONFIG="$config" gondolin/.local/bin/claude
 ```
 
 ### Checks
