@@ -65,14 +65,15 @@ function localTime(timezone: string): void {
 // check refuses to UID 1000. bindfs re-exports the same guarded providers as
 // UID 1000; it grants no new host paths or permissions.
 // Gondolin has already bind-mounted each target, and Debian's bindfs uses
-// libfuse 2, which refuses a non-empty mountpoint without `nonempty`.
+// libfuse 2, which refuses a non-empty mountpoint without `nonempty` and
+// without `big_writes` sends every 4 KiB of a write to the host on its own.
 function reexport(target: string): void {
   must(
     run("/usr/bin/bindfs", [
       "--force-user=1000",
       "--force-group=1000",
       "-o",
-      "allow_other,nonempty",
+      "allow_other,nonempty,big_writes",
       "/mnt/agent-host" + target,
       target,
     ]),
