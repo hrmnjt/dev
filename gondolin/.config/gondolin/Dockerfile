@@ -5,10 +5,12 @@ FROM ${UV_IMAGE} AS uv
 FROM ${NODE_IMAGE}
 ENV DEBIAN_FRONTEND=noninteractive PLAYWRIGHT_BROWSERS_PATH=/opt/playwright \
     DISABLE_AUTOUPDATER=1
+# iproute2: Gondolin's init brings up loopback and eth0 with `ip`. Without
+# it the VM boots with no network at all.
 RUN apt-get update && apt-get install -y --no-install-recommends \
     bash ca-certificates curl git gh ripgrep fd-find jq python3 python3-venv \
     unzip util-linux procps less openssh-client bindfs fuse3 sudo e2fsprogs \
-    libnss3-tools \
+    libnss3-tools iproute2 \
     && rm -rf /var/lib/apt/lists/* \
     && ln -s /usr/bin/fdfind /usr/local/bin/fd
 COPY --from=uv /uv /uvx /usr/local/bin/
