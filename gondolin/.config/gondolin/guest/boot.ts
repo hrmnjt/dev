@@ -67,11 +67,15 @@ function localTime(timezone: string): void {
 // Gondolin has already bind-mounted each target, and Debian's bindfs uses
 // libfuse 2, which refuses a non-empty mountpoint without `nonempty` and
 // without `big_writes` sends every 4 KiB of a write to the host on its own.
+// Gondolin under krun reopens a file by path for each write, so a file created
+// read-only, as Git creates every object and pack, could never be filled in.
+// `--create-with-perms=u+w` creates it owner-writable instead.
 function reexport(target: string): void {
   must(
     run("/usr/bin/bindfs", [
       "--force-user=1000",
       "--force-group=1000",
+      "--create-with-perms=u+w",
       "-o",
       "allow_other,nonempty,big_writes",
       "/mnt/agent-host" + target,
