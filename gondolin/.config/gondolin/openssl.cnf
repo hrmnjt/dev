@@ -1,5 +1,7 @@
-# Read by the launcher's Node (`--openssl-config` in the agent-vm and claude
-# commands); nothing else reads its `nodejs_conf` section. Gondolin 0.14.0's
+# Read by the Node that starts VMs: `--openssl-config` in the agent-vm and
+# claude commands, and NODE_OPTIONS in the `pi` function of zsh/.zshrc, which
+# Pi's Mac child processes inherit. Its only setting affects TLS servers, not
+# clients, and no other OpenSSL program reads `nodejs_conf`. Gondolin 0.14.0's
 # HTTPS interception, run on Node linked to OpenSSL 4 (Homebrew's), hands out
 # TLS session tickets it then refuses: every second guest connection to a host
 # fails with "decrypt error". Issuing none makes every connection a full one.
