@@ -10,10 +10,10 @@ rebuilds, deploys or changes GitHub settings on its own.
   session. `!`/`!!` and clipboard attachments stay on the Mac.
 - **Typed `claude`** is the VM launcher: one disposable VM per launch, Claude as
   UID 1000 with permission prompts bypassed ([Claude](../claude/README.md)).
-- Every VM boots the fingerprinted image under QEMU with the CPUs, memory, disk
+- Every VM boots the fingerprinted image under krun with the CPUs, memory, disk
   and timezone in `config.json`. Stow supplies `~/.config/gondolin/` and the
   `agent-vm`, `claude` and `gondolin` commands; `npm ci --prefix
-  ~/.config/gondolin` installs the SDK there, never stowed.
+  ~/.config/gondolin` installs the SDK, daemon and krun runner there, never stowed.
 
 ## Use
 
@@ -95,9 +95,9 @@ side enforces all of it, not the agent's instructions.
 - **Versions** are pinned in `pins.json`. A change to it, the `Dockerfile` or a
   script baked into the image needs `agent-vm build podman` (or `docker`); the
   launcher, `config.json` and `guest/boot.ts` take effect at the next launch.
-- **Building** needs Node 24+, QEMU, `lz4`, `e2fsprogs` and a running Docker or
-  Podman. Images live in `~/.local/share/agent-vm/images/<fingerprint>/`; a
-  missing or stale one stops launch. Old images are not deleted for you.
+- **Building** needs Node 24+, `lz4`, `e2fsprogs` and Docker or Podman. Images
+  live in `~/.local/share/agent-vm/images/<fingerprint>/`; a missing or stale one
+  stops launch. Old images are not deleted for you.
 - **Deploying:** quit running agents, then `just stowall` from the primary
   checkout. Stow links are live source, not copies.
 - **Trying a branch without deploying**, in a host terminal in its worktree (for

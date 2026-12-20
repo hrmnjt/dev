@@ -81,7 +81,7 @@ function parses(json: string): boolean {
 
 function hostCommands(): void {
   const expected =
-    "aerospace agent-vm borders brew claude fzf gh git gondolin jq just lazygit nvim node npm pi qemu-system-aarch64 rg starship stow uv zsh";
+    "aerospace agent-vm borders brew claude fzf gh git gondolin jq just lazygit nvim node npm pi rg starship stow uv zsh";
   const missing = expected.split(" ").filter(name => !onPath(name));
   if (missing.length === 0) pass("Expected host commands");
   else fail(`Expected host commands (missing: ${missing.join(" ")})`);

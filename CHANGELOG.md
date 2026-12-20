@@ -6,6 +6,10 @@ test transcripts and intermediate fixes live in `git log`; entries through
 
 ## 202612
 
+- 20261220: Agent VMs run under krun instead of QEMU, on Gondolin 0.15.0: the
+  project is served over virtio-fs, and Gondolin's native daemon handles the
+  VMs' TLS, so Claude and Pi no longer need the OpenSSL settings file. Homebrew's
+  `qemu` is no longer used. Rebuild the image before launching.
 - 20261219: The Mac stays awake while Claude works in its VM, as it does for Pi,
   when `claude` runs in Rex (background tasks count too) or Ghostty. It may
   sleep again 30 seconds after the work stops; the display may sleep throughout.

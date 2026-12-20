@@ -133,6 +133,8 @@ test("one explicit VM per session, exact mounts, guest-only bash, loopback opt-i
   assert.equal(spec.rootfs.mode, "cow");
   assert.equal(spec.ssh, undefined);
   assert.equal(spec.sandbox.debug, false);
+  // Without Gondolin's network device, libkrun hands the guest the Mac's network.
+  assert.notEqual(spec.sandbox.netEnabled, false);
   assert.equal(spec.debugLog, null);
   assert.equal(spec.sessionLabel, "claude workspace");
   assert.equal(spec.env.CLAUDE_CODE_OAUTH_TOKEN.startsWith("sk-ant-oat01-"), true);
@@ -670,7 +672,7 @@ test("a rebuild leaves the image files of running VMs untouched and swaps in a c
   const rootfs = path.join(imageDirectory(), "rootfs.ext4");
   fs.mkdirSync(path.dirname(rootfs), { recursive: true });
   fs.writeFileSync(rootfs, "booted");
-  // A running VM: QEMU keeps the image it booted open as its disk's backing file.
+  // A running VM: krun keeps the image it booted open as its disk's backing file.
   const running = fs.openSync(rootfs, "r");
   t.after(() => fs.closeSync(running));
   // The SDK's last step writes each asset over whatever is at its destination.

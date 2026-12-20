@@ -8,8 +8,8 @@ tools into a [Gondolin VM](../gondolin/README.md); `!` and `!!` stay on the Mac.
 `pi/.pi/agent/` tracks a settings template, six extensions, links to the two
 review skills and the Gruvbox and Nord themes. Settings, sign-in, sessions and
 dependencies are Pi's own files on the Mac, never Stow sources; `--no-folding`
-keeps `~/.pi` a real directory. `pi` is Pi's installer command, typed through
-a zsh function that adds the VMs' OpenSSL settings, and discovers the extensions.
+keeps `~/.pi` a real directory. Plain `pi` comes from Pi's installer and
+discovers the extensions.
 
 **Before typing anything, also after an update, check that the footer shows
 `VM <id>`.** The extension sets it once the VM is ready. If it is missing, quit

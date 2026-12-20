@@ -88,9 +88,12 @@ export async function createSession(options, dependencies: Dependencies = {}) {
       env.AGENT_CLIPBOARD_URL = `http://clipboard.agent.internal:18765${clipboard.route}`;
     }
     vm = await VM.create({
-      // Gondolin grows the sparse per-session overlay, then runs resize2fs at boot.
-      sandbox: { vmm: "qemu", imagePath: directory, debug: false },
+      // Pinned, so a missing krun runner stops launch rather than falling back
+      // to QEMU. Keep Gondolin's network device: without it, libkrun gives the
+      // guest the Mac's own network (TSI), outside Gondolin's policy.
+      sandbox: { vmm: "krun", imagePath: directory, debug: false },
       debugLog: null,
+      // Gondolin grows the sparse per-session overlay, then runs resize2fs at boot.
       rootfs: { mode: "cow", size: config.disk },
       memory: config.memory,
       cpus: config.cpus,
@@ -131,7 +134,7 @@ export async function createSession(options, dependencies: Dependencies = {}) {
     )
       throw error;
     throw new Error(
-      "Gondolin launch failed. Check QEMU, npm ci --prefix ~/.config/gondolin, and agent-vm build on the Mac; nothing ran on the host.",
+      "Gondolin launch failed. Check npm ci --prefix ~/.config/gondolin (SDK, daemon and krun runner) and agent-vm build on the Mac; nothing ran on the host.",
     );
   }
 }

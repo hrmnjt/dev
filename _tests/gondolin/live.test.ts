@@ -12,7 +12,7 @@ import { gondolinSdk } from "./fixtures/sdk.ts";
 // Needs public internet; it sends no credentials.
 const trustsHttps = `curl -sSfo /dev/null https://example.com && node -e 'fetch("https://example.com").then(r => process.exit(r.ok ? 0 : 1), e => {console.error(e.cause ?? e);process.exit(1);})'`;
 
-test("live QEMU: non-root tools, linked mounts, locked paths, overflow mount, cancellation and cleanup", {
+test("live VM: non-root tools, linked mounts, locked paths, overflow mount, cancellation and cleanup", {
   skip:
     process.env.AGENT_VM_LIVE_TEST !== "1" &&
     "Run on the Mac after agent-vm build with AGENT_VM_LIVE_TEST=1",

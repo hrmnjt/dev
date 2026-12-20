@@ -40,8 +40,7 @@ brew "stow"
 brew "uv"
 # Node.js (unpinned now)
 brew "node"
-# Shared agent micro-VM runtime and custom image build tools
-brew "qemu"
+# Agent VM image build tools
 brew "lz4"
 brew "e2fsprogs"
 # Local LLM inference server with Metal acceleration and an OpenAI-compatible API
