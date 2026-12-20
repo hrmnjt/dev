@@ -2,7 +2,7 @@
   "gondolin": "0.15.0",
   "nodeImage": "node:24.23.0-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f",
   "alpine": "3.23.8",
-  "claude": "2.1.337",
+  "claude": "2.1.353",
   "playwright": "1.65.2",
   "uv": "0.13.13",
   "uvImage": "ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af"
