@@ -172,7 +172,7 @@ test("guest env is an allowlist: no host tokens, SSH agent, proxies or identity 
     assert.equal(env[key], undefined);
   assert.equal(env.TERM_PROGRAM, "rex");
   assert.equal(env.GIT_CONFIG_VALUE_0, "true");
-  // Node trusts Gondolin's CA through the world-readable runtime bundle, not the root-only mount.
+  // Node trusts Gondolin's CA through the world-readable runtime bundle.
   assert.equal(env.NODE_EXTRA_CA_CERTS, "/run/gondolin/ca-certificates.crt");
   // uv never reuses or rebuilds a Mac-built .venv from the shared worktree.
   assert.equal(env.UV_PROJECT_ENVIRONMENT, ".venv-vm");

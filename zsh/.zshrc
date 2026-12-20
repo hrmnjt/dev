@@ -2,15 +2,9 @@
 [[ -f ~/.zshrc.local ]] && source ~/.zshrc.local
 
 # Claude always enters through the shared VM launcher, even if a Mac binary or
-# a local PATH customization would otherwise shadow the Stow wrapper.
+# a local PATH customization would otherwise shadow the Stow wrapper. Pi is not
+# wrapped: its installer owns `pi`, and the Gondolin extension routes its tools.
 claude() { command "$HOME/.local/bin/agent-vm" claude "$@" }
-
-# Pi's installer owns `pi` and its Gondolin extension routes the tools. Pi's
-# Node starts the VMs, so it reads their OpenSSL settings, as the launcher does.
-pi() {
-  NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--openssl-config=${AGENT_VM_CONFIG:-$HOME/.config/gondolin}/openssl.cnf" \
-    command pi "$@"
-}
 
 # Homebrew is initialized once for login shells in ~/.zprofile.
 

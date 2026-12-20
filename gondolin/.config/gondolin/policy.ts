@@ -229,8 +229,8 @@ export function guestEnv(secretEnv: Record<string, string> = {}, terminal = proc
     // its cache is on another mount, so copy rather than hardlink.
     UV_PROJECT_ENVIRONMENT: ".venv-vm",
     UV_LINK_MODE: "copy",
-    // Gondolin's init points Node at its CA on the root-only VFS mount. The
-    // runtime bundle (system CAs plus that CA) is world-readable, as curl uses.
+    // Node reads Gondolin's CA from the runtime bundle curl uses (system CAs
+    // plus that CA), a guest file that is world-readable.
     NODE_EXTRA_CA_CERTS: "/run/gondolin/ca-certificates.crt",
     ...secretEnv,
   };

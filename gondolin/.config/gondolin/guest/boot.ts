@@ -61,8 +61,9 @@ function localTime(timezone: string): void {
   fs.writeFileSync("/etc/timezone", `${timezone}\n`);
 }
 
-// Gondolin 0.14 sandboxfs is mounted root-only. bindfs re-exports the same
-// guarded providers to UID 1000; it grants no new host paths or permissions.
+// Gondolin shows host owners, such as the Mac's UID 501, which Git's ownership
+// check refuses to UID 1000. bindfs re-exports the same guarded providers as
+// UID 1000; it grants no new host paths or permissions.
 // Gondolin has already bind-mounted each target, and Debian's bindfs uses
 // libfuse 2, which refuses a non-empty mountpoint without `nonempty`.
 function reexport(target: string): void {
@@ -143,13 +144,12 @@ export function probeAccess(
 }
 
 // Chromium ignores the system CA bundle and reads trust from the user's NSS
-// database, here given Gondolin's CA. Root reads the CA (/etc/gondolin is
-// root-only); certutil runs as the agent, so UID 1000 owns the database. The
-// guest home is shared host state: create the database once (a parallel first
-// boot may win the race), then replace the entry by name, since NSS refuses a
-// changed CA under an existing name. `-f /dev/null` answers NSS password
-// prompts: without it, -N on an existing database loops forever with no
-// terminal. Only -A reads stdin.
+// database, here given Gondolin's CA. Root reads the CA; certutil runs as the
+// agent, so UID 1000 owns the database. The guest home is shared host state:
+// create the database once (a parallel first boot may win the race), then
+// replace the entry by name, since NSS refuses a changed CA under an existing
+// name. `-f /dev/null` answers NSS password prompts: without it, -N on an
+// existing database loops forever with no terminal. Only -A reads stdin.
 export function trustCa(asAgent: AsAgent, database: string, caFile: string): void {
   const ca = fs.readFileSync(caFile);
   const name = "gondolin-mitm-ca";
