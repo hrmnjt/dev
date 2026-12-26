@@ -47,7 +47,7 @@ first answer wins.
   for the project first.
 - **Appearance:** run **Apply Appearance Preferences** from the palette, and
   again after `just theme` ([Themes](../THEMES.md)). It sets dark mode, the
-  selected theme, the font and the other entries of the `appearance` table.
+  selected theme, the font, copy on selection and the rest of `appearance`.
 - **Status:** Pi and Claude report working, waiting, done and error to Rex by
   themselves. Allow notifications for Rex in macOS. If Pi's are missing, run it
   outside tmux and check that `PI_PROGRAM_STATUS` is not `0`.
