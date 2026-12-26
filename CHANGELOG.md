@@ -6,6 +6,8 @@ test transcripts and intermediate fixes live in `git log`; entries through
 
 ## 202612
 
+- 20261226: Selecting text with the mouse in a Rex terminal copies it to the
+  clipboard, once **Apply Appearance Preferences** has run from the palette.
 - 20261220: Agent VMs run under krun instead of QEMU, on Gondolin 0.15.0: the
   project is served over virtio-fs, and Gondolin's native daemon handles the
   VMs' TLS, so Claude and Pi no longer need the OpenSSL settings file. Homebrew's

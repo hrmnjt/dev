@@ -102,8 +102,8 @@ local appearance = {
   { "client.setting.terminal.colors.contrast", { value = true } },
   { "client.setting.terminal.colors.palette", { value = false } },
   { "client.setting.terminal.colors.display_p3", { value = false } },
-  -- Keep the clipboard intact and the theme's selection colors.
-  { "client.setting.terminal.selection.copy_on_select", { value = false } },
+  -- Copy a mouse selection to the clipboard; keep the theme's selection colors.
+  { "client.setting.terminal.selection.copy_on_select", { value = true } },
   { "client.setting.terminal.selection.background", { value = "theme" } },
   { "client.setting.terminal.selection.foreground", { value = "theme" } },
   -- Balance splits; click to focus panes.
