@@ -49,9 +49,9 @@ This repository grew by addition. Prefer the change that removes something.
 - **Two tiers.** Config packages (`aerospace`, `gh`, `ghostty`, `git`, `glow`,
   `lazygit`, `nvim`, `podman`, `starship`, `wallpapers`, `zed`, `zsh`) are
   declarative: no tests, and a guide of at most 25 lines. Tools (`gondolin`
-  with `claude`, `pi`, `rex`, `llama`, `ivanti`, `_scripts`) are software:
-  tests for safety, and one guide of at most 120 lines. A guide over its
-  budget shrinks when touched and never grows.
+  with `claude`, `pi`, `rex`, `llama`, `mono`, `ivanti`, `_scripts`) are
+  software: tests for safety, and one guide of at most 120 lines. A guide over
+  its budget shrinks when touched and never grows.
 - **One home per fact.** State a fact in one file and link to it from the
   others. Before describing the VM boundary, a palette, the theme selection or
   the Git identity rules, find where it already lives.

@@ -55,7 +55,7 @@ brew "typst"
 # Plain-text accounting - tracking personal finances
 brew "hledger"
 
-# Tunnel to expose local services when explicitly needed
+# Tunnel that publishes mono behind Cloudflare Access; see mono/README.md
 brew "cloudflared"
 
 # Audio/video processing - occasionally needed for media tasks
