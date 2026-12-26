@@ -53,23 +53,30 @@ dab() {
 alias cdp='cd ~/code/github.com/hrmnjt'
 alias cdw='cd ~/code/work/doh'
 
-# Delete local branches whose upstream is gone and are merged into the current branch.
-alias gbclean='git fetch --prune && git branch -vv --merged | awk '\''$1 != "*" && /: gone]/{print $1}'\'' | while read -r branch; do git branch -d "$branch"; done'
-
-# gbclean misses pull requests that GitHub squashed or rebased. This deletes a
-# local branch only when its tip is exactly the head of a pull request merged
-# into main, so a branch with later local commits stays.
-ghclean() {
-  local branch oid
+# Delete local branches whose upstream is gone once every commit on them has
+# the same change on the current branch, by a merge or by a rebase, and say why
+# each of the others with a gone upstream stays. A squash of several commits,
+# or a rebase across a change to neighbouring lines, is not recognised: that
+# branch stays until `git branch -D`.
+gbclean() {
+  local branch track worktree left found
   git fetch --prune || return 1
-  gh pr list --state merged --base main --limit 1000 \
-    --json headRefName,headRefOid \
-    --jq '.[] | "\(.headRefName) \(.headRefOid)"' |
-    while read -r branch oid; do
-      if [[ "$(git rev-parse -q --verify "refs/heads/$branch")" == "$oid" ]]; then
+  git for-each-ref refs/heads \
+    --format='%(refname:short) %(upstream:track,nobracket) %(worktreepath)' |
+    while read -r branch track worktree; do
+      [[ $track == gone ]] || continue
+      found=1
+      if [[ -n $worktree ]]; then
+        print -r -- "$branch: kept, checked out in $worktree"
+      elif left=$(git rev-list --count --cherry-pick --right-only "HEAD...$branch") &&
+        [[ $left == 0 ]]; then
+        print -r -- "$branch: upstream gone and every change is on the current branch"
         git branch -D "$branch"
+      else
+        print -r -- "$branch: kept, commits not on the current branch: ${left:-unknown}"
       fi
     done
+  [[ -n $found ]] || print -- "gbclean: no local branch has a gone upstream"
 }
 
 # Open the history file to remove an accidentally recorded command, then switch

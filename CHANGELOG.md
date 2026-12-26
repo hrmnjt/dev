@@ -8,8 +8,8 @@ test transcripts and intermediate fixes live in `git log`; entries through
 
 - 20261226: Selecting text with the mouse in a Rex terminal copies it to the
   clipboard, once **Apply Appearance Preferences** has run from the palette.
-- 20261226: `ghclean` deletes local branches whose GitHub pull request was merged
-  into `main`, including squashed and rebased ones that `gbclean` misses.
+- 20261226: `gbclean` also deletes local branches that were merged by rebase,
+  and says why it keeps any other branch whose upstream is gone.
 - 20261220: Agent VMs run under krun instead of QEMU, on Gondolin 0.15.0: the
   project is served over virtio-fs, and Gondolin's native daemon handles the
   VMs' TLS, so Claude and Pi no longer need the OpenSSL settings file. Homebrew's
