@@ -397,8 +397,7 @@ function Workflow:create(tree)
   }
   if session then
     self:attach(session)
-    -- Rex makes the new tab the session's active one. Created unfocused, it
-    -- stays hidden: the app's session.select does not show a tab this new.
+    -- Rex makes the new tab the session's active one.
     local created = checked(self.rex.call("session.new_window", {
       session_id = session,
       window_label = window.window_label,
@@ -432,6 +431,14 @@ function Workflow:open_path(path)
   local session = window and matches[window]
   if not session then
     session, window = self:create(tree)
+    -- The app shows the tab when it gets the session.select queued below, as
+    -- this action returns. In a session with many tabs it ignores one sent
+    -- right after the tab is created, so wait half a second first.
+    if self.rex.sleep then
+      self.rex.sleep(0.5)
+    else
+      self.rex.exec({ "/bin/sleep", "0.5" }, { timeout = 5 })
+    end
   end
   self:focus(session, window)
   return session
