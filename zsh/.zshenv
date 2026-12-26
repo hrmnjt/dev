@@ -14,3 +14,7 @@ esac
 # Used by ~/.local/bin/vpn.
 export IVANTI_VPN_NAME="${IVANTI_VPN_NAME:-DOH VPN}"
 
+# mono's data home. The `mono` command and mono's LaunchAgent both read it
+# here; see mono/README.md.
+export MONO_HOME="$HOME/mono-data"
+
