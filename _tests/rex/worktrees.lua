@@ -115,7 +115,7 @@ local function fake(primary)
     foreground = {},
   }
   -- No rex.session.attach: palette actions reach sessions with attach_all.
-  local r = { exec = real.exec, layout = real.layout, session = {}, block = {}, client = {} }
+  local r = { exec = real.exec, layout = real.layout, session = {}, block = {}, client = {}, sleep = function() end }
   f.rex = r
   local function attached(session) return f.attached_all or f.attached[session] end
   function r.session.view(args)
