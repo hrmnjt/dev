@@ -56,6 +56,22 @@ alias cdw='cd ~/code/work/doh'
 # Delete local branches whose upstream is gone and are merged into the current branch.
 alias gbclean='git fetch --prune && git branch -vv --merged | awk '\''$1 != "*" && /: gone]/{print $1}'\'' | while read -r branch; do git branch -d "$branch"; done'
 
+# gbclean misses pull requests that GitHub squashed or rebased. This deletes a
+# local branch only when its tip is exactly the head of a pull request merged
+# into main, so a branch with later local commits stays.
+ghclean() {
+  local branch oid
+  git fetch --prune || return 1
+  gh pr list --state merged --base main --limit 1000 \
+    --json headRefName,headRefOid \
+    --jq '.[] | "\(.headRefName) \(.headRefOid)"' |
+    while read -r branch oid; do
+      if [[ "$(git rev-parse -q --verify "refs/heads/$branch")" == "$oid" ]]; then
+        git branch -D "$branch"
+      fi
+    done
+}
+
 # Open the history file to remove an accidentally recorded command, then switch
 # this shell to the edited history. Close other shells first so their in-memory
 # histories cannot restore the removed entry later.
