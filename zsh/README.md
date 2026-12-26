@@ -20,6 +20,5 @@ commented; this is what they cannot show.
 |---|---|
 | `l` | An `eza` listing with hidden files and Git state |
 | `cdp`, `cdw` | Go to the personal or the work repositories |
-| `gbclean` | Delete merged local branches whose upstream is gone |
-| `ghclean` | Delete local branches whose GitHub pull request was merged into `main` |
+| `gbclean` | Delete local branches whose upstream is gone and whose commits were merged or rebased into the current branch |
 | `llm` | The local model router ([llama](../llama/README.md)) |
