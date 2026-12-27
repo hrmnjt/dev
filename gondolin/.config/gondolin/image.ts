@@ -57,16 +57,25 @@ export async function buildImage(runtime = "docker", dependencies: BuildDependen
       fs.cpSync(path.join(CONFIG_DIR, file), path.join(scratch, file), { recursive: true });
     fs.writeFileSync(path.join(scratch, "agent-image.json"), JSON.stringify(spec));
     const tag = "agent-vm:" + spec.fingerprint.slice(0, 16);
+    const platform = spec.arch === "aarch64" ? "arm64" : "amd64";
+    // One argument per pin: the Dockerfile declares each beside the step that
+    // uses it, so a bump re-runs that step and what follows, not every download.
+    const pinned = {
+      NODE_IMAGE: pins.nodeImage,
+      UV_IMAGE: pins.uvImage,
+      PLAYWRIGHT: pins.playwright,
+      AGY: pins.agy,
+      AGY_BUILD: pins.agyBuild,
+      AGY_SHA512: pins.agySha512[platform],
+      CLAUDE: pins.claude,
+    };
     run(
       runtime,
       [
         "build",
         "--platform",
-        spec.arch === "aarch64" ? "linux/arm64" : "linux/amd64",
-        "--build-arg",
-        "NODE_IMAGE=" + pins.nodeImage,
-        "--build-arg",
-        "UV_IMAGE=" + pins.uvImage,
+        "linux/" + platform,
+        ...Object.entries(pinned).flatMap(([name, value]) => ["--build-arg", `${name}=${value}`]),
         "-t",
         tag,
         scratch,
