@@ -1,10 +1,12 @@
 # Importing things that I want to keep locally
 [[ -f ~/.zshrc.local ]] && source ~/.zshrc.local
 
-# Claude always enters through the shared VM launcher, even if a Mac binary or
-# a local PATH customization would otherwise shadow the Stow wrapper. Pi is not
-# wrapped: its installer owns `pi`, and the Gondolin extension routes its tools.
+# Claude and Antigravity always enter through the shared VM launcher, even if
+# a Mac binary or a local PATH customization would otherwise shadow the Stow
+# wrapper. Pi is not wrapped: its installer owns `pi`, and the Gondolin
+# extension routes its tools.
 claude() { command "$HOME/.local/bin/agent-vm" claude "$@" }
+agy() { command "$HOME/.local/bin/agent-vm" agy "$@" }
 
 # Homebrew is initialized once for login shells in ~/.zprofile.
 

@@ -53,7 +53,7 @@ just stowall
 if [[ ! -f ~/.pi/agent/settings.json ]]; then
   cp ~/.pi/agent/settings.template.json ~/.pi/agent/settings.json
 fi
-# 9.3. Shared Gondolin runtime for Pi tools and Claude Code
+# 9.3. Shared Gondolin runtime for Pi tools, Claude Code and Antigravity CLI
 npm ci --prefix ~/.config/gondolin
 # The image needs a running Docker or Podman engine; Apple's container cannot
 # build it. Create a Podman machine only now, after step 8, so that it shares no
@@ -75,6 +75,8 @@ gh auth status
 # 10.2. Configure guest credentials through Mac Keychain Access; see gondolin/README.md.
 # This setup command runs in a throwaway VM with nothing mounted:
 claude setup-token
+# For Antigravity CLI, sign in once in a throwaway VM with no workspace mounted:
+agy login
 # Store its token/expiry and a scoped GitHub fine-grained token
 # in the documented Keychain entries; never log in inside a work VM.
 # Apply the main-branch rules; see "Changing the main-branch rules" below.
@@ -127,7 +129,7 @@ config itself.
 | `ghostty` | The terminal: font, padding, cursor shader, theme overlay | `ghostty/.config/ghostty/config` |
 | `git` | Git settings with the identity chosen by path | [guide](git/README.md) |
 | `glow` | Markdown rendering styles for both themes | `glow/.config/glow/glow.yml` |
-| `gondolin` | The VM that Pi's tools and Claude Code run in | [guide](gondolin/README.md) |
+| `gondolin` | The VM that Pi's tools, Claude Code and Antigravity CLI run in | [guide](gondolin/README.md) |
 | `ivanti` | The VPN from the terminal: `vc`, `vd`, `vs`, `vr`, `vst` | [guide](ivanti/README.md) |
 | `lazygit` | Lazygit colours for both themes | `lazygit/.config/lazygit/config.yml` |
 | `llama` | Local models: the llama.cpp router and `llm` | [guide](llama/README.md) |

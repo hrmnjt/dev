@@ -1,0 +1,13 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/settings.json",
+  "agentMode": "accept-edits",
+  "toolPermission": "always-proceed",
+  "artifactReviewPolicy": "always-proceed",
+  "enableTerminalSandbox": false,
+  "allowNonWorkspaceAccess": true,
+  "colorScheme": "terminal",
+  "usageIndicators": ["context", "quota", "reset"],
+  "sharedServer": "off",
+  "showTips": false,
+  "showFeedbackSurvey": false
+}

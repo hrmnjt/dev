@@ -145,6 +145,8 @@ test("launching from home, its ancestors or credential directories is refused", 
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   fs.mkdirSync(path.join(home, ".ssh"));
   assert.throws(() => projectInfo(path.join(home, ".ssh"), home), /dedicated project/);
+  fs.mkdirSync(path.join(home, ".gemini"));
+  assert.throws(() => projectInfo(path.join(home, ".gemini"), home), /dedicated project/);
 });
 
 test("guest env is an allowlist: no host tokens, SSH agent, proxies or identity overrides", () => {
@@ -207,6 +209,7 @@ test("real Gondolin provider rejects config/hook mutations, symlink and hardlink
   for (const dir of [
     "project/.pi",
     "project/.claude",
+    "project/.gemini",
     "project/.git/hooks",
     "project/sub",
     "project/_models",
@@ -215,6 +218,7 @@ test("real Gondolin provider rejects config/hook mutations, symlink and hardlink
   for (const file of [
     "project/.pi/policy",
     "project/.claude/settings.json",
+    "project/.gemini/config.json",
     "project/.git/hooks/pre-commit",
     "project/.git/config",
     "project/_models/model",
@@ -222,6 +226,7 @@ test("real Gondolin provider rejects config/hook mutations, symlink and hardlink
   ])
     fs.writeFileSync(path.join(root, file), "before");
   fs.symlinkSync(".pi", path.join(root, "project/alias"));
+  fs.symlinkSync(".gemini", path.join(root, "project/gemini-alias"));
   fs.linkSync(path.join(root, "project/.pi/policy"), path.join(root, "project/hardlink"));
   const project = path.join(root, "project");
   const provider = new SandboxVfsProvider(new RealFSProvider(project), {
@@ -240,16 +245,33 @@ test("real Gondolin provider rejects config/hook mutations, symlink and hardlink
   for (const p of [
     "/.pi/policy",
     "/.claude/settings.json",
+    "/.gemini/config.json",
     "/.git/hooks/pre-commit",
     "/alias/policy",
+    "/gemini-alias/config.json",
     "/hardlink",
   ])
     await assert.rejects(write(p), /read-only|Hard-linked/);
   await assert.rejects(provider.rename("/.pi", "/moved"), /read-only/);
+  await assert.rejects(provider.rename("/.gemini", "/moved-gemini"), /read-only/);
   await assert.rejects(provider.rename("/", "/moved"), /protected ancestor/);
   await assert.rejects(provider.link("/.pi/policy", "/another"), /read-only/);
   await assert.rejects(provider.open("/_models/model", "r"), /not exposed/);
   assert.equal(fs.readFileSync(path.join(project, ".pi/policy"), "utf8"), "before");
+  assert.equal(fs.readFileSync(path.join(project, ".gemini/config.json"), "utf8"), "before");
+  // agy's isolated home mount lets .gemini change while keeping .pi/.claude/hooks locked.
+  const agyHome = new SandboxVfsProvider(new RealFSProvider(project), {
+    before: providerGuard(project, {
+      gitCommon: path.join(project, ".git"),
+      protectedNames: [".pi", ".claude"],
+    }),
+  });
+  const agyWrite = await agyHome.open("/.gemini/state", "w");
+  await agyWrite.writeFile("ok");
+  await agyWrite.close();
+  await assert.rejects(agyHome.open("/.pi/policy", "w"), /read-only/);
+  await assert.rejects(agyHome.open("/.claude/settings.json", "w"), /read-only/);
+  await assert.rejects(agyHome.open("/.git/hooks/pre-commit", "w"), /read-only/);
   const common = new SandboxVfsProvider(new RealFSProvider(path.join(project, ".git")), {
     before: providerGuard(path.join(project, ".git"), { gitCommon: path.join(project, ".git") }),
   });
@@ -316,7 +338,7 @@ test("secrets are host-scoped, including Basic auth and redirected real credenti
   );
 });
 
-test("launch flags and renewal diagnostics stay explicit without credentials in output", () => {
+test("launch flags and renewal diagnostics stay explicit without credentials in output", t => {
   assert.deepEqual(agentCommand("claude", ["-x", "fixture"]), [
     "/usr/local/bin/claude",
     "--dangerously-skip-permissions",
@@ -325,13 +347,34 @@ test("launch flags and renewal diagnostics stay explicit without credentials in 
     "-x",
     "fixture",
   ]);
-  assert.throws(() => agentCommand("amp"), /Expected claude/);
+  assert.deepEqual(agentCommand("agy", ["-c"]), [
+    "/usr/local/bin/agy",
+    "--dangerously-skip-permissions",
+    "--settings",
+    "/etc/agent-config/agy/settings.json",
+    "-c",
+  ]);
+  assert.throws(() => agentCommand("amp"), /Expected claude or agy/);
   assert.throws(() => agentCommand("claude", ["login"]), /disabled/);
+  for (const arg of ["login", "logout", "update", "install"])
+    assert.throws(() => agentCommand("agy", [arg]), /disabled/);
   for (const value of ["0", "65536", "-1", "1;echo bad"]) assert.throws(() => parsePreview(value));
   assert.equal(parsePreview("3000"), 3000);
-  const messages = credentialStatus(Date.parse("2026-11-01"), name =>
-    name === "claude-expires" ? "2026-11-20" : "private-fixture-token",
+  const authDir = path.join(fixture(t), "agy-auth");
+  const missingAgy = credentialStatus(
+    Date.parse("2026-11-01"),
+    () => "private-fixture-token",
+    authDir,
   );
+  assert.ok(missingAgy.some(s => s.level === "warn" && s.message.includes("agy login")));
+  fs.mkdirSync(path.join(authDir, ".gemini/antigravity-cli"), { recursive: true });
+  fs.writeFileSync(path.join(authDir, ".gemini/antigravity-cli/antigravity-oauth-token"), "tok");
+  const messages = credentialStatus(
+    Date.parse("2026-11-01"),
+    name => (name === "claude-expires" ? "2026-11-20" : "private-fixture-token"),
+    authDir,
+  );
+  assert.ok(messages.some(s => s.level === "pass" && s.message.includes("Antigravity VM login")));
   assert.ok(messages.some(s => s.level === "warn" && s.message.includes("19 days")));
   assert.ok(!JSON.stringify(messages).includes("private-fixture-token"));
 });

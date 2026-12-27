@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
-import { parsePreview, agentCommand } from "./policy.ts";
+import { parsePreview, agentCommand, agyAuthDirectory } from "./policy.ts";
 import { buildImage, requireImage } from "./image.ts";
 import { keepAwake } from "./caffeinate.ts";
 import { credentialStatus } from "./credentials.ts";
@@ -19,12 +19,12 @@ export function launchOptions(argv) {
   return { preview, args };
 }
 // Pi has no launcher: its installer owns `pi`, and the Gondolin extension
-// starts the VM. Only Claude runs inside a session VM from here.
+// starts the VM. Claude and Antigravity run inside session VMs from here.
 export async function main(argv = process.argv.slice(2)) {
   const [agent, ...rest] = argv;
   if (!agent || ["--help", "help"].includes(agent)) {
     console.log(
-      "agent-vm build docker|podman\nagent-vm doctor\nclaude [--preview PORT] [Claude options]\nclaude setup-token  # throwaway VM, no host mounts or supplied credentials",
+      "agent-vm build docker|podman\nagent-vm doctor\nclaude [--preview PORT] [Claude options]\nclaude setup-token  # throwaway VM, no host mounts or supplied credentials\nagy [--preview PORT] [Antigravity options]\nagy login | agy logout  # throwaway VM, no workspace mounted",
     );
     return 0;
   }
@@ -56,16 +56,33 @@ export async function main(argv = process.argv.slice(2)) {
   }
   const { preview, args } = launchOptions(rest);
   const setupToken = agent === "claude" && args.length === 1 && args[0] === "setup-token";
+  const agyAuth = agent === "agy" && (args[0] === "login" || args[0] === "logout");
   if (setupToken && preview) throw new Error("setup-token cannot publish previews.");
-  const command = setupToken ? ["/usr/local/bin/claude", "setup-token"] : agentCommand(agent, args);
+  if (agyAuth && preview) throw new Error("agy login/logout cannot publish previews.");
+  const command = setupToken
+    ? ["/usr/local/bin/claude", "setup-token"]
+    : agyAuth && args[0] === "login"
+      ? args.some(a => ["--no-browser", "--status", "-h", "--help"].includes(a))
+        ? ["/usr/local/bin/agy", ...args]
+        : ["/usr/local/bin/agy", "login", "--no-browser", ...args.slice(1)]
+      : agyAuth
+        ? ["/usr/local/bin/agy", ...args]
+        : agentCommand(agent, args);
   let session;
+  let exitCode;
   const awake = keepAwake();
   const controller = new AbortController();
   const stop = () => controller.abort();
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
   try {
-    session = await createSession({ agent, preview, setupToken, signal: controller.signal });
+    session = await createSession({
+      agent,
+      preview,
+      setupToken,
+      authOnly: agyAuth,
+      signal: controller.signal,
+    });
     if (session.ingress)
       console.error(
         `Preview: ${session.env.AGENT_PREVIEW_URL} (guest port ${preview}; loopback only)`,
@@ -85,12 +102,20 @@ export async function main(argv = process.argv.slice(2)) {
       proc.stdout.on("data", awake.read);
     }
     const result = await proc;
-    return result.exitCode;
+    exitCode = result.exitCode;
+    return exitCode;
   } finally {
     process.off("SIGINT", stop);
     process.off("SIGTERM", stop);
     awake.close();
     await session?.close();
+    if (
+      agyAuth &&
+      args[0] === "logout" &&
+      exitCode === 0 &&
+      !args.some(a => a === "-h" || a === "--help")
+    )
+      fs.rmSync(agyAuthDirectory(), { recursive: true, force: true });
   }
 }
 if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(process.argv[1])) {

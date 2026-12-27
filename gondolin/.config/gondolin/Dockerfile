@@ -3,6 +3,7 @@ ARG NODE_IMAGE
 ARG UV_IMAGE
 FROM ${UV_IMAGE} AS uv
 FROM ${NODE_IMAGE}
+ARG TARGETARCH
 ENV DEBIAN_FRONTEND=noninteractive PLAYWRIGHT_BROWSERS_PATH=/opt/playwright \
     DISABLE_AUTOUPDATER=1
 # iproute2: Gondolin's init brings up loopback and eth0 with `ip`. Without
@@ -16,11 +17,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY --from=uv /uv /uvx /usr/local/bin/
 COPY pins.json /opt/agent-pins.json
 RUN node -e 'const p=require("/opt/agent-pins.json");require("node:child_process").execFileSync("npm",["install","-g","@anthropic-ai/claude-code@"+p.claude,"playwright@"+p.playwright],{stdio:"inherit"})'
+RUN node -e 'const fs=require("node:fs"),crypto=require("node:crypto"),{execFileSync}=require("node:child_process");const p=JSON.parse(fs.readFileSync("/opt/agent-pins.json","utf8"));const arch=process.env.TARGETARCH;const assets={arm64:"linux-arm/cli_linux_arm64.tar.gz",amd64:"linux-x64/cli_linux_x64.tar.gz"};if(!assets[arch])throw new Error("Unsupported TARGETARCH: "+arch);const url=`https://storage.googleapis.com/antigravity-public/antigravity-cli/${p.agy}-${p.agyBuild}/${assets[arch]}`;execFileSync("curl",["-fsSL","-o","/tmp/agy.tar.gz",url],{stdio:"inherit"});const actual=crypto.createHash("sha512").update(fs.readFileSync("/tmp/agy.tar.gz")).digest("hex");if(actual!==p.agySha512[arch])throw new Error("agy sha512 mismatch: "+actual);execFileSync("tar",["-xzf","/tmp/agy.tar.gz","-C","/tmp","antigravity"],{stdio:"inherit"});fs.copyFileSync("/tmp/antigravity","/usr/local/bin/agy");fs.chmodSync("/usr/local/bin/agy",0o755);fs.rmSync("/tmp/agy.tar.gz",{force:true});fs.rmSync("/tmp/antigravity",{force:true});'
 RUN playwright install --with-deps chromium && chmod -R a+rX /opt/playwright \
     && test "$(id -u node)" = 1000 \
     && usermod --login agent --home /home/agent --move-home --shell /bin/bash node \
     && groupmod --new-name agent node \
-    && mkdir -p /agent-state /etc/agent-config /home/agent/.claude /home/agent/.pi \
+    && mkdir -p /agent-state /etc/agent-config /home/agent/.claude /home/agent/.pi /home/agent/.gemini \
     && chmod 755 /agent-state
 # Guest root is disposable and host protections are enforced host-side, so the
 # agent may install guest packages without asking. Keep Gondolin's CA variables

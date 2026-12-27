@@ -1,6 +1,7 @@
 // Only this host module retrieves real tokens. Callers never print its output.
 import os from "node:os";
 import { execFileSync } from "node:child_process";
+import { agyAuthDirectory, hasAgyAuth } from "./policy.ts";
 
 export const service = name => `dev.agent-vm.${name}`;
 export function keychainValue(name) {
@@ -36,7 +37,11 @@ export function secretDefinitions(agent, lookup = keychainValue) {
     add("claude", "CLAUDE_CODE_OAUTH_TOKEN", "sk-ant-oat01-", ["api.anthropic.com"]);
   return definitions;
 }
-export function credentialStatus(now = Date.now(), lookup = keychainValue) {
+export function credentialStatus(
+  now = Date.now(),
+  lookup = keychainValue,
+  agyAuthDir = agyAuthDirectory(),
+) {
   const messages = [];
   for (const name of ["github", "claude"]) {
     try {
@@ -71,5 +76,12 @@ export function credentialStatus(now = Date.now(), lookup = keychainValue) {
       message: `Add Keychain ${service("claude-expires")} with token expiry YYYY-MM-DD so doctor can warn before renewal`,
     });
   }
+  if (hasAgyAuth(agyAuthDir))
+    messages.push({ level: "pass", message: "Antigravity VM login exists" });
+  else
+    messages.push({
+      level: "warn",
+      message: "Run agy login to sign in for Antigravity VMs (see gondolin/README.md)",
+    });
   return messages;
 }

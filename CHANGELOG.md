@@ -6,6 +6,10 @@ test transcripts and intermediate fixes live in `git log`; entries through
 
 ## 202612
 
+- 20261227: Added `antigravity-cli` to `Brewfile`; typed `agy` now runs
+  Antigravity CLI inside Gondolin in bypass mode with isolated `agy login` /
+  `agy logout` auth state and read-only `.gemini` protection. Rebuild the image
+  before launching.
 - 20261227: Handy, the local voice-to-text app, is no longer installed.
 - 20261226: Selecting text with the mouse in a Rex terminal copies it to the
   clipboard, once **Apply Appearance Preferences** has run from the palette.

@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { execFileSync, spawnSync } from "node:child_process";
 import { X509Certificate } from "node:crypto";
 import { createSession } from "../../gondolin/.config/gondolin/session.ts";
-import { probeAccess, trustCa } from "../../gondolin/.config/gondolin/guest/boot.ts";
+import { probeAccess, seedAuth, trustCa } from "../../gondolin/.config/gondolin/guest/boot.ts";
 import {
   buildImage,
   imageDirectory,
@@ -699,4 +699,109 @@ test("image identity is pinned and command publication is opt-in", () => {
     preview: undefined,
     args: ["-p", "fixture"],
   });
+});
+
+test("agy work sessions require agy-auth, mount it read-only, serve trustedWorkspaces and isolate credentials", async t => {
+  const f = mock(t),
+    cwd = path.join(f.root, "workspace");
+  const authDir = path.join(f.deps.stateRoot, "agy-auth");
+  await assert.rejects(createSession({ agent: "agy", cwd }, f.deps), /agy login/);
+  assert.equal(f.specs.length, 0);
+  fs.mkdirSync(path.dirname(authDir), { recursive: true });
+  fs.symlinkSync(f.root, authDir);
+  await assert.rejects(createSession({ agent: "agy", cwd }, f.deps), /must not be a symlink/);
+  assert.equal(f.specs.length, 0);
+  fs.unlinkSync(authDir);
+  const tokenFile = path.join(authDir, ".gemini/antigravity-cli/antigravity-oauth-token");
+  fs.mkdirSync(path.dirname(tokenFile), { recursive: true });
+  fs.writeFileSync(tokenFile, "fixture-token");
+  const session = await createSession({ agent: "agy", cwd }, f.deps);
+  const spec = f.specs[0];
+  assert.equal(spec.vfs.mounts["/etc/agent-auth"].readonly, true);
+  assert.equal(spec.vfs.mounts["/home/agent/.gemini"], undefined);
+  assert.equal(spec.env.GH_TOKEN.startsWith("github_pat_"), true);
+  assert.equal(spec.env.CLAUDE_CODE_OAUTH_TOKEN, undefined);
+  assert.ok(spec.tcp?.hosts["clipboard.agent.internal:18765"]);
+  assert.equal(bootPlan(f).project.agent, "agy");
+  const config = spec.vfs.mounts["/etc/agent-config"];
+  const handle = await config.open("/agy/settings.json", "r");
+  const agySettings = JSON.parse(Buffer.from(await handle.readFile()).toString("utf8"));
+  await handle.close();
+  assert.deepEqual(agySettings.trustedWorkspaces, [session.project.workspace]);
+  assert.equal(agySettings.toolPermission, "always-proceed");
+  assert.equal(agySettings.enableTerminalSandbox, false);
+  await session.close();
+});
+
+test("agy auth-only sessions mount only agy-auth without workspace, credentials or clipboard", async t => {
+  const f = mock(t);
+  f.deps.keychainValue = () => {
+    throw new Error("auth-only must not read Keychain");
+  };
+  const session = await createSession({ agent: "agy", authOnly: true }, f.deps);
+  const spec = f.specs[0];
+  const expectedAuth = path.join(f.deps.stateRoot, "agy-auth");
+  assert.equal(session.state, expectedAuth);
+  assert.deepEqual(Object.keys(spec.vfs.mounts).sort(), [
+    "/home/agent",
+    "/home/agent/.claude",
+    "/home/agent/.pi",
+  ]);
+  assert.equal(spec.tcp, undefined);
+  assert.equal(spec.env.GH_TOKEN, undefined);
+  assert.equal(bootPlan(f).project, undefined);
+  assert.deepEqual(bootPlan(f).auth.mounts.sort(), [
+    "/home/agent",
+    "/home/agent/.claude",
+    "/home/agent/.pi",
+  ]);
+  await session.close();
+});
+
+test("seedAuth copies only credential files, keeps newer target tokens and ignores symlinks", t => {
+  const f = mock(t);
+  const source = path.join(f.root, "src");
+  const target = path.join(f.root, "dst");
+  fs.mkdirSync(path.join(source, ".gemini/antigravity-cli"), { recursive: true });
+  fs.mkdirSync(path.join(source, ".gemini/brain"), { recursive: true });
+  fs.mkdirSync(path.join(source, ".gemini/conversations"), { recursive: true });
+  fs.mkdirSync(path.join(source, ".gemini/logs"), { recursive: true });
+  const srcToken = path.join(source, ".gemini/antigravity-cli/antigravity-oauth-token");
+  const srcFresh = path.join(source, ".gemini/oauth_creds.json");
+  fs.writeFileSync(srcToken, "source-old");
+  fs.writeFileSync(srcFresh, "source-fresh");
+  fs.writeFileSync(path.join(source, ".gemini/antigravity-cli/settings.json"), "{}");
+  fs.writeFileSync(path.join(source, ".gemini/antigravity-cli/cli.log"), "log");
+  fs.writeFileSync(path.join(source, ".gemini/brain/note.md"), "skip");
+  fs.writeFileSync(path.join(source, ".gemini/conversations/c.json"), "skip");
+  fs.writeFileSync(path.join(source, ".gemini/logs/l.txt"), "skip");
+  const secret = path.join(f.root, "host-secret");
+  fs.writeFileSync(secret, "secret");
+  fs.symlinkSync(secret, path.join(source, ".gemini/symlink-token"));
+  const dstToken = path.join(target, ".gemini/antigravity-cli/antigravity-oauth-token");
+  fs.mkdirSync(path.dirname(dstToken), { recursive: true });
+  fs.writeFileSync(dstToken, "refreshed-in-project");
+  const now = new Date();
+  fs.utimesSync(srcToken, now, new Date(now.getTime() - 60_000));
+  fs.utimesSync(dstToken, now, now);
+  const dstLink = path.join(target, ".gemini/oauth_link");
+  fs.writeFileSync(path.join(source, ".gemini/oauth_link"), "from-src");
+  fs.symlinkSync(secret, dstLink);
+  seedAuth(source, target);
+  assert.equal(fs.readFileSync(dstToken, "utf8"), "refreshed-in-project");
+  assert.equal(
+    fs.readFileSync(path.join(target, ".gemini/oauth_creds.json"), "utf8"),
+    "source-fresh",
+  );
+  assert.equal(fs.statSync(path.join(target, ".gemini/oauth_creds.json")).mode & 0o777, 0o600);
+  assert.equal(fs.readFileSync(secret, "utf8"), "secret");
+  for (const skipped of [
+    ".gemini/antigravity-cli/settings.json",
+    ".gemini/antigravity-cli/cli.log",
+    ".gemini/brain/note.md",
+    ".gemini/conversations/c.json",
+    ".gemini/logs/l.txt",
+    ".gemini/symlink-token",
+  ])
+    assert.equal(fs.existsSync(path.join(target, skipped)), false, skipped);
 });

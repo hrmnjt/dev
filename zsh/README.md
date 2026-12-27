@@ -11,8 +11,8 @@ commented; this is what they cannot show.
   tool's own prompt, and rotate one that reached a command line.
 - **Remove a recorded command** with `histedit`, after closing every other
   shell, since their copies would bring it back.
-- **`claude` is a function** that always runs the VM launcher, whatever is on
-  `PATH`. `pi` is the installer's own command ([Pi](../pi/README.md#deploy)).
+- **`claude` and `agy` are functions** that always run the VM launcher,
+  whatever is on `PATH`. `pi` is the installer's own command ([Pi](../pi/README.md#deploy)).
 - **A new Mac still gets a shell:** fzf and the two plugins load only once
   Homebrew has installed them.
 

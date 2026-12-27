@@ -70,6 +70,8 @@ brew "podman"
 cask "codex"
 # Anthropic coding agent CLI (settings deployed from claude/)
 cask "claude-code"
+# Google Antigravity coding agent CLI
+cask "antigravity-cli"
 # Claude desktop app
 cask "claude"
 # Hex desktop app

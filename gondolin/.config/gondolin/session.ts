@@ -13,6 +13,8 @@ import {
   guestEnv,
   providerGuard,
   selectedTheme,
+  agyAuthDirectory,
+  hasAgyAuth,
 } from "./policy.ts";
 import { requireImage } from "./image.ts";
 import { type Secret, secretDefinitions } from "./credentials.ts";
@@ -45,11 +47,14 @@ export async function createSession(options, dependencies: Dependencies = {}) {
     resources = {},
     outputDirectory,
     setupToken = false,
+    authOnly = false,
     signal,
     installationDirectory,
   } = options;
   signal?.throwIfAborted();
-  if (!["pi", "claude"].includes(agent)) throw new Error("Unknown agent.");
+  if (!["pi", "claude", "agy"].includes(agent)) throw new Error("Unknown agent.");
+  if (setupToken && authOnly) throw new Error("Agent startup options conflict.");
+  if (authOnly && agent !== "agy") throw new Error("Agent auth-only mode is only for agy.");
   // Verify the image before retrieving secrets or creating any mutable state.
   const { spec, directory } = (dependencies.requireImage ?? requireImage)();
   const config = dependencies.config ?? readJson(path.join(CONFIG_DIR, "config.json"));
@@ -61,8 +66,9 @@ export async function createSession(options, dependencies: Dependencies = {}) {
     );
   const sdk = dependencies.sdk ?? (await loadGondolin(installationDirectory));
   const { VM, createHttpHooks, makePlaceholderFunc } = sdk;
-  const project = setupToken ? null : projectInfo(cwd);
-  const definitions: Record<string, Secret> = setupToken
+  const noWorkspace = setupToken || authOnly;
+  const project = noWorkspace ? null : projectInfo(cwd);
+  const definitions: Record<string, Secret> = noWorkspace
     ? {}
     : secretDefinitions(agent, dependencies.keychainValue);
   const secrets = Object.fromEntries(
@@ -80,9 +86,12 @@ export async function createSession(options, dependencies: Dependencies = {}) {
   let clipboard, vm;
   try {
     // setup-token mounts no host path and keeps no state.
+    // authOnly mounts only the shared agy-auth directory at HOME.
     const { mounts, state } = project
       ? await hostMounts(sdk, { agent, project, resources, outputDirectory }, dependencies)
-      : { mounts: {}, state: undefined };
+      : authOnly
+        ? authMounts(sdk, dependencies)
+        : { mounts: {}, state: undefined };
     if (project && agent !== "pi") {
       clipboard = await (dependencies.startClipboard ?? startClipboard)();
       env.AGENT_CLIPBOARD_URL = `http://clipboard.agent.internal:18765${clipboard.route}`;
@@ -98,7 +107,11 @@ export async function createSession(options, dependencies: Dependencies = {}) {
       memory: config.memory,
       cpus: config.cpus,
       startTimeoutMs: 60000,
-      sessionLabel: `${agent} ${project ? path.basename(project.workspace) : "setup-token (no mounts)"}`,
+      sessionLabel: project
+        ? `${agent} ${path.basename(project.workspace)}`
+        : authOnly
+          ? "agy login (no workspace)"
+          : "claude setup-token (no mounts)",
       env,
       httpHooks,
       dns: { mode: "synthetic", syntheticHostMapping: "per-host" },
@@ -110,12 +123,13 @@ export async function createSession(options, dependencies: Dependencies = {}) {
         : {}),
       // setup-token mounts no host path, but keeps an (empty) VFS: Gondolin injects
       // its read-only TLS interception CA through it, and HTTPS fails without it.
-      vfs: { mounts: project ? mounts : {}, fuseMount: "/mnt/agent-host" },
+      vfs: { mounts: project || authOnly ? mounts : {}, fuseMount: "/mnt/agent-host" },
     });
     signal?.throwIfAborted();
     await bootGuest(vm, {
       agent,
       project,
+      authOnly,
       mounts,
       timezone,
       fingerprint: spec.fingerprint,
@@ -139,6 +153,30 @@ export async function createSession(options, dependencies: Dependencies = {}) {
   }
 }
 
+// The host side of an agy login/logout session: only the shared agy-auth
+// directory is mounted, never a workspace or Git directory.
+function authMounts(sdk, dependencies) {
+  const { RealFSProvider, ReadonlyProvider, MemoryProvider, SandboxVfsProvider } = sdk;
+  const stateRoot = dependencies.stateRoot ?? path.join(os.homedir(), ".local/state/agent-vm");
+  const authDir = agyAuthDirectory(stateRoot);
+  fs.mkdirSync(authDir, { recursive: true, mode: 0o700 });
+  if (fs.lstatSync(authDir).isSymbolicLink())
+    throw new Error("Agent state root must not be a symlink; repair it on the Mac.");
+  for (const directory of [".pi", ".claude"])
+    fs.mkdirSync(path.join(authDir, directory), { recursive: true, mode: 0o700 });
+  const mounts = {
+    [HOME]: new SandboxVfsProvider(new RealFSProvider(authDir), {
+      before: providerGuard(authDir, {
+        readOnly: [CONFIG_DIR],
+        protectedNames: [".pi", ".claude"],
+      }),
+    }),
+    [HOME + "/.pi"]: new ReadonlyProvider(new MemoryProvider()),
+    [HOME + "/.claude"]: new ReadonlyProvider(new MemoryProvider()),
+  };
+  return { mounts, state: authDir };
+}
+
 // The host side of a project session: what the guest may see, and where its
 // state lives. Returns the mounts by guest path and the state directory.
 async function hostMounts(sdk, { agent, project, resources, outputDirectory }, dependencies) {
@@ -149,16 +187,28 @@ async function hostMounts(sdk, { agent, project, resources, outputDirectory }, d
   const hidden = [path.join(project.workspace, "_models")];
   // Legacy folded Stow layouts can put host auth in the source checkout. Do
   // not expose those files even when the user selects that checkout as workspace.
-  for (const name of [".pi/agent/auth.json", ".claude/.credentials.json", ".claude.json"]) {
+  for (const name of [
+    ".pi/agent/auth.json",
+    ".claude/.credentials.json",
+    ".claude.json",
+    ".gemini/antigravity-cli/antigravity-oauth-token",
+    ".gemini/oauth_creds.json",
+    ".gemini/jetski-standalone-oauth-token",
+  ]) {
     try {
       hidden.push(fs.realpathSync(path.join(os.homedir(), name)));
     } catch {
       /* Absent host state. */
     }
   }
-  const real = root =>
+  const real = (root, guardOptions = {}) =>
     new SandboxVfsProvider(new RealFSProvider(root), {
-      before: providerGuard(root, { readOnly: roPaths, hidden, gitCommon: project.common }),
+      before: providerGuard(root, {
+        readOnly: roPaths,
+        hidden,
+        gitCommon: project.common,
+        ...guardOptions,
+      }),
     });
   const memory = new MemoryProvider();
   const put = async (file, content) => {
@@ -197,9 +247,25 @@ async function hostMounts(sdk, { agent, project, resources, outputDirectory }, d
       if (error.code !== "EEXIST") throw error;
     }
   }
-  mounts[HOME] = real(state);
+  let authDir;
+  if (agent === "agy") {
+    authDir = agyAuthDirectory(stateRoot);
+    if (fs.lstatSync(authDir, { throwIfNoEntry: false })?.isSymbolicLink())
+      throw new Error("Agent state root must not be a symlink; repair it on the Mac.");
+    if (!hasAgyAuth(authDir))
+      throw new Error(
+        "Agent VM login missing for agy. Run: agy login (signs in inside a throwaway VM with no workspace mounted).",
+      );
+  }
+  mounts[HOME] = real(state, agent === "agy" ? { protectedNames: [".pi", ".claude"] } : {});
   mounts[HOME + "/.pi"] = new ReadonlyProvider(new MemoryProvider());
   mounts[HOME + "/.claude"] = new ReadonlyProvider(new MemoryProvider());
+  if (agent === "agy") {
+    mounts["/etc/agent-auth"] = new ReadonlyProvider(new RealFSProvider(authDir));
+  } else {
+    fs.mkdirSync(path.join(state, ".gemini"), { recursive: true, mode: 0o700 });
+    mounts[HOME + "/.gemini"] = new ReadonlyProvider(new MemoryProvider());
+  }
   await put("/gitconfig", globalGitConfig(project.identity, project.gitSettings));
   const checkout = path.resolve(CONFIG_DIR, "../../..");
   // Host Git's global excludes keep editor and agent scratch files out of guest commits.
@@ -253,6 +319,9 @@ async function hostMounts(sdk, { agent, project, resources, outputDirectory }, d
   }
   for (const theme of fs.readdirSync(path.join(source, "themes")).filter(f => f.endsWith(".json")))
     await put("/claude/themes/" + theme, fs.readFileSync(path.join(source, "themes", theme)));
+  const agySettings = readJson(path.join(CONFIG_DIR, "agy-settings.json"));
+  agySettings.trustedWorkspaces = [project.workspace];
+  await put("/agy/settings.json", JSON.stringify(agySettings, null, 2) + "\n");
   mounts["/etc/agent-config"] = new ReadonlyProvider(memory);
   if (outputDirectory)
     mounts["/pi-output"] = new ReadonlyProvider(new RealFSProvider(outputDirectory));
@@ -268,6 +337,7 @@ async function bootGuest(
   {
     agent,
     project,
+    authOnly,
     mounts,
     timezone,
     fingerprint,
@@ -277,6 +347,7 @@ async function bootGuest(
   }: Abortable & {
     agent: string;
     project: ReturnType<typeof projectInfo> | null;
+    authOnly: boolean;
     mounts: Record<string, unknown>;
     timezone: string;
     fingerprint: string;
@@ -328,12 +399,21 @@ async function bootGuest(
     timezone,
     ...(project && {
       project: {
+        agent,
         hostname: `${agent}-vm`,
         home: HOME,
         workspace: project.workspace,
         mounts: Object.keys(mounts).sort((a, b) => a.length - b.length),
       },
     }),
+    ...(!project &&
+      authOnly && {
+        auth: {
+          hostname: "agy-vm",
+          home: HOME,
+          mounts: Object.keys(mounts).sort((a, b) => a.length - b.length),
+        },
+      }),
   };
   let script;
   try {
