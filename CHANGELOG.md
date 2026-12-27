@@ -6,6 +6,7 @@ test transcripts and intermediate fixes live in `git log`; entries through
 
 ## 202612
 
+- 20261227: Handy, the local voice-to-text app, is no longer installed.
 - 20261226: Selecting text with the mouse in a Rex terminal copies it to the
   clipboard, once **Apply Appearance Preferences** has run from the palette.
 - 20261226: `gbclean` also deletes local branches that were merged by rebase,

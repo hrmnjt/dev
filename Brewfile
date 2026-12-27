@@ -114,9 +114,6 @@ cask "tldraw"
 # Image editor
 cask "gimp"
 
-# voice to text local
-cask "handy"
-
 # Games
 cask "steam"
 
