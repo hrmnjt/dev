@@ -123,6 +123,7 @@ config itself.
 |---|---|---|
 | `aerospace` | Tiling, an app per workspace, window borders | [guide](aerospace/README.md) |
 | `claude` | Claude Code in the agent VM, and the Mac CLI's settings | [guide](claude/README.md) |
+| `cloudflared` | The Cloudflare Tunnel's config; its credentials are never tracked | [guide](cloudflared/README.md) |
 | `gh` | GitHub CLI preferences; the login is never tracked | `gh/.config/gh/config.yml` |
 | `ghostty` | The terminal: font, padding, cursor shader, theme overlay | `ghostty/.config/ghostty/config` |
 | `git` | Git settings with the identity chosen by path | [guide](git/README.md) |

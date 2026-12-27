@@ -17,3 +17,8 @@ pi/.pi/agent/usage-data/
 /_scratch/
 /_tests/.deps/
 gondolin/.config/gondolin/node_modules/
+
+# cloudflared: config.yml is the one file tracked from the tunnel's folder,
+# where its credentials live too (cert.pem and <tunnel id>.json)
+cloudflared/.cloudflared/*
+!cloudflared/.cloudflared/config.yml
