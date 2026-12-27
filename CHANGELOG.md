@@ -6,6 +6,10 @@ test transcripts and intermediate fixes live in `git log`; entries through
 
 ## 202612
 
+- 20261228: Hex's settings and vocabulary are tracked in
+  `_scripts/hex-settings.ts`: `preview` shows what differs and `apply` writes
+  it. Meetings is on, so Hex offers to record a call and keeps the transcript
+  on the Mac.
 - 20261227: Added `antigravity-cli` to `Brewfile`; typed `agy` now runs
   Antigravity CLI inside Gondolin in bypass mode with isolated `agy login` /
   `agy logout` auth state and read-only `.gemini` protection. Rebuild the image
