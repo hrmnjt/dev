@@ -20,6 +20,8 @@ type Plan = {
     home: string;
     workspace: string;
     mounts: string[];
+    // For agy, when `just theme` selects a custom colour scheme: its name.
+    colorScheme?: string;
   };
   auth?: { hostname: string; home: string; mounts: string[] };
 };
@@ -175,6 +177,46 @@ export function seedAuth(sourceDir: string, targetDir: string): void {
   walk("");
 }
 
+// agy's colours (THEMES.md). The served schemes are copied into its themes
+// folder, not linked: its saved settings may name one, and agy rejects that
+// whole file while the scheme is missing, as it would be under a launcher that
+// no longer serves it. `scheme` is then selected there, since agy takes a
+// custom scheme's name from its saved settings only, never from --settings.
+// The other saved keys are agy's own and stay; a file that does not parse is
+// left for agy to report. Each file is replaced in one step, as agy saves its
+// own, so a stopped boot cannot leave the settings empty.
+export function agyColors(home: string, served: string, scheme?: string): void {
+  const cli = `${home}/.gemini/antigravity-cli`;
+  const replace = (file: string, content: string | Buffer) => {
+    fs.writeFileSync(`${file}.${process.pid}.tmp`, content, { mode: 0o600 });
+    fs.renameSync(`${file}.${process.pid}.tmp`, file);
+  };
+  fs.mkdirSync(`${cli}/themes`, { recursive: true, mode: 0o700 });
+  for (const name of fs.readdirSync(served)) {
+    const theme = fs.readFileSync(path.join(served, name));
+    const copy = path.join(cli, "themes", name);
+    // A running session reloads a scheme when its file changes.
+    let current: Buffer | undefined;
+    try {
+      current = fs.readFileSync(copy);
+    } catch {
+      // Not copied yet.
+    }
+    if (!current?.equals(theme)) replace(copy, theme);
+  }
+  if (!scheme) return;
+  const file = `${cli}/settings.json`;
+  let saved: any = {};
+  try {
+    saved = JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch (error) {
+    if (error.code !== "ENOENT") return;
+  }
+  if (!saved || typeof saved !== "object" || Array.isArray(saved)) return;
+  if (saved.colorScheme !== scheme)
+    replace(file, JSON.stringify({ ...saved, colorScheme: scheme }, null, 2) + "\n");
+}
+
 // The agent must be UID 1000, able to use its workspace and home, and unable
 // to write the read-only paths. Those writes must actually fail, not merely be
 // configured read-only.
@@ -247,12 +289,15 @@ function boot(plan: Plan): void {
     );
     return;
   }
-  const { agent, hostname, home, workspace, mounts } = plan.project;
+  const { agent, hostname, home, workspace, mounts, colorScheme } = plan.project;
   for (const target of mounts) stage(`bindfs ${target}`, () => reexport(target));
   stage("guest mode restore", restoreModes);
   stage("guest hostname setup", () => nameMachine(hostname));
   stage("guest state/config setup", () => linkConfig(home, agent));
-  if (agent === "agy") stage("guest agy auth seed", () => seedAuth("/etc/agent-auth", home));
+  if (agent === "agy") {
+    stage("guest agy auth seed", () => seedAuth("/etc/agent-auth", home));
+    stage("guest agy colours", () => agyColors(home, "/etc/agent-config/agy/themes", colorScheme));
+  }
   stage("non-root access/write-denial probes", () =>
     probeAccess(asAgent, {
       uid: "1000",

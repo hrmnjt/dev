@@ -30,8 +30,8 @@ The choice is one line in `~/.local/state/hrmnjt-dev/theme`, or under
 
 It refuses to change anything if `~/.config/ghostty` is a folded Stow link or
 `theme.local` is a real file. Afterwards, reload Ghostty with Cmd+Shift+,.
-Open shells switch at their next prompt, and Neovim and `claude` when they
-next start. In Rex, run **Apply Appearance Preferences** from the command
+Open shells switch at their next prompt, and Neovim, `claude` and `agy` when
+they next start. In Rex, run **Apply Appearance Preferences** from the command
 palette. Pi and Brave switch by hand; the Mac Claude CLI stays Gruvbox.
 
 Zsh owns `FZF_DEFAULT_OPTS`, `GLOW_STYLE`, `LG_CONFIG_FILE` and
@@ -102,6 +102,7 @@ App UI chrome may differ even when its editor and terminal surfaces match.
 | macOS and wallpaper | `_scripts/theme.ts`, `wallpapers/`: dark mode, native orange accent, Pink Floyd wallpaper. | Dark mode, blue accent and a Dota 2 collage ([source](https://images4.alphacoders.com/101/1019606.jpg)) recoloured by lightness to the palette. |
 | Pi | `pi/.pi/agent/themes/gruvbox-dark.json`: Dark Hard background and status colours, dimmer shades for a few message surfaces. | `themes/nord.json`; pick `nord` in Pi's settings, which are host-local. |
 | Claude Code | `claude/.config/agent-vm/claude/themes/gruvbox-dark-hard.json`: classic foreground and accent, Dark Hard surfaces, muted diff backgrounds. | `themes/nord.json`. The VM launcher reads the selection at each `claude` start and serves it as the managed theme; restart open sessions. The Mac CLI stays Gruvbox, since its theme is a key in the tracked `settings.json`. |
+| Antigravity CLI | `gondolin/.config/gondolin/agy-settings.json`: agy's `terminal` scheme, which draws with the terminal's own Gruvbox palette. | `agy-nord.json` beside it: a custom scheme with the diff backgrounds of Claude's Nord. The VM launcher reads the selection at each `agy` start. `--settings` takes built-in scheme names only, so boot copies the scheme into agy's themes folder and names it in agy's saved settings. The Mac CLI keeps its own settings. |
 | Zed | `~/.config/zed/settings.json`, started from `zed/.config/zed/settings.template.json`: built-in `Gruvbox Dark Hard`; the UI chrome has app-specific shades. | `Nord Dark` from the `nord` extension, which the template installs. `_scripts/theme.ts` sets the name. |
 | Brave | Gruvbox Slate browser theme, set by hand (`README.md`). | Any Nord browser theme, set by hand. |
 | Obsidian | Not themed here. | Not themed here. |
