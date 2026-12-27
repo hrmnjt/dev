@@ -109,12 +109,6 @@ llm start
 # 14.3. Bitwarden desktop: sign in, then enable Settings → Security → Unlock
 # with Touch ID, and optionally Ask for Touch ID on app start. Keep the Brave
 # extension; use Apple Passwords when a master password is needed.
-
-# 15. mono
-# 15.1. Install mono; later, the same command upgrades it and restarts it.
-# mono/README.md has the rest: its data home, the Cloudflare side and
-# `monoctl start`
-monoctl upgrade
 ```
 
 ### Packages
@@ -137,7 +131,6 @@ config itself.
 | `ivanti` | The VPN from the terminal: `vc`, `vd`, `vs`, `vr`, `vst` | [guide](ivanti/README.md) |
 | `lazygit` | Lazygit colours for both themes | `lazygit/.config/lazygit/config.yml` |
 | `llama` | Local models: the llama.cpp router and `llm` | [guide](llama/README.md) |
-| `mono` | mono from login, its Cloudflare Tunnel and `monoctl` | [guide](mono/README.md) |
 | `nvim` | Neovim on LazyVim | [guide](nvim/README.md) |
 | `pi` | Pi's extensions, themes and settings template | [guide](pi/README.md) |
 | `podman` | Podman machines that share no Mac folders | `podman/.config/containers/containers.conf` |

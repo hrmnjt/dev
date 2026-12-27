@@ -6,10 +6,6 @@ test transcripts and intermediate fixes live in `git log`; entries through
 
 ## 202612
 
-- 20261226: mono runs from login as two LaunchAgents, its web app and the
-  Cloudflare Tunnel that publishes it behind Access, turned on and off with
-  `monoctl`. `monoctl upgrade` installs mono's `main` apart from the checkout,
-  which is now for `uv run mono dev` on invented data.
 - 20261226: Selecting text with the mouse in a Rex terminal copies it to the
   clipboard, once **Apply Appearance Preferences** has run from the palette.
 - 20261226: `gbclean` also deletes local branches that were merged by rebase,

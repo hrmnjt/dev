@@ -95,10 +95,6 @@ histedit() {
 # does not depend on the source file's executable mode.
 alias llm='node "$HOME/.local/bin/llm.ts"'
 
-# mono and its tunnel as login services; see mono/README.md. Through node for
-# the same reason.
-alias monoctl='node "$HOME/.local/bin/monoctl.ts"'
-
 # Theme for fzf, Glow, Lazygit and Starship: Gruvbox Dark Hard unless
 # `just theme nord` selected Nord. This block owns the four variables below.
 # Rereading the one-line selection before each prompt lets open shells follow
