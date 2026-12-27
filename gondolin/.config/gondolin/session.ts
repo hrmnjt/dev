@@ -83,12 +83,14 @@ export async function createSession(options, dependencies: Dependencies = {}) {
   // TZ reaches every agent process; boot also links /etc/localtime for root
   // stages, sudo and `gondolin attach` shells, which don't get this environment.
   const env: Record<string, string> = { ...guestEnv(secretEnv), TZ: timezone };
+  // `just theme`'s selection (THEMES.md), for what is served and what boot sets.
+  const theme = selectedTheme(dependencies.themeFile);
   let clipboard, vm;
   try {
     // setup-token mounts no host path and keeps no state.
     // authOnly mounts only the shared agy-auth directory at HOME.
     const { mounts, state } = project
-      ? await hostMounts(sdk, { agent, project, resources, outputDirectory }, dependencies)
+      ? await hostMounts(sdk, { agent, project, resources, outputDirectory, theme }, dependencies)
       : authOnly
         ? authMounts(sdk, dependencies)
         : { mounts: {}, state: undefined };
@@ -132,6 +134,7 @@ export async function createSession(options, dependencies: Dependencies = {}) {
       authOnly,
       mounts,
       timezone,
+      theme,
       fingerprint: spec.fingerprint,
       signal,
       definitions,
@@ -179,7 +182,11 @@ function authMounts(sdk, dependencies) {
 
 // The host side of a project session: what the guest may see, and where its
 // state lives. Returns the mounts by guest path and the state directory.
-async function hostMounts(sdk, { agent, project, resources, outputDirectory }, dependencies) {
+async function hostMounts(
+  sdk,
+  { agent, project, resources, outputDirectory, theme },
+  dependencies,
+) {
   const { RealFSProvider, ReadonlyProvider, MemoryProvider, SandboxVfsProvider } = sdk;
   const mounts = {};
   const stateRoot = dependencies.stateRoot ?? path.join(os.homedir(), ".local/state/agent-vm");
@@ -281,10 +288,7 @@ async function hostMounts(sdk, { agent, project, resources, outputDirectory }, d
   // Claude's theme follows `just theme` at each launch (THEMES.md). The tracked
   // file names Gruvbox; served as managed settings, /theme can't override it.
   const settings = readJson(path.join(source, "settings.json"));
-  if (
-    selectedTheme(dependencies.themeFile) === "nord" &&
-    fs.existsSync(path.join(source, "themes/nord.json"))
-  )
+  if (theme === "nord" && fs.existsSync(path.join(source, "themes/nord.json")))
     settings.theme = "custom:nord";
   await put("/claude/settings.json", JSON.stringify(settings, null, 2) + "\n");
   // The Mac's own Claude files: the checkout's copy, else the one Stow linked.
@@ -317,11 +321,17 @@ async function hostMounts(sdk, { agent, project, resources, outputDirectory }, d
     if (entry.isDirectory() && fs.lstatSync(file, { throwIfNoEntry: false })?.isFile())
       await put(`/claude/skills/${entry.name}/SKILL.md`, fs.readFileSync(file));
   }
-  for (const theme of fs.readdirSync(path.join(source, "themes")).filter(f => f.endsWith(".json")))
-    await put("/claude/themes/" + theme, fs.readFileSync(path.join(source, "themes", theme)));
+  for (const name of fs.readdirSync(path.join(source, "themes")).filter(f => f.endsWith(".json")))
+    await put("/claude/themes/" + name, fs.readFileSync(path.join(source, "themes", name)));
+  // agy follows `just theme` too. The tracked settings name its `terminal`
+  // scheme, the terminal's own palette. Nord is a custom scheme, and --settings
+  // refuses a custom scheme's name: the override is left out, and boot.ts
+  // selects the served scheme in agy's saved settings instead.
   const agySettings = readJson(path.join(CONFIG_DIR, "agy-settings.json"));
   agySettings.trustedWorkspaces = [project.workspace];
+  if (theme === "nord") delete agySettings.colorScheme;
   await put("/agy/settings.json", JSON.stringify(agySettings, null, 2) + "\n");
+  await put("/agy/themes/nord.json", fs.readFileSync(path.join(CONFIG_DIR, "agy-nord.json")));
   mounts["/etc/agent-config"] = new ReadonlyProvider(memory);
   if (outputDirectory)
     mounts["/pi-output"] = new ReadonlyProvider(new RealFSProvider(outputDirectory));
@@ -340,6 +350,7 @@ async function bootGuest(
     authOnly,
     mounts,
     timezone,
+    theme,
     fingerprint,
     signal,
     definitions,
@@ -350,6 +361,7 @@ async function bootGuest(
     authOnly: boolean;
     mounts: Record<string, unknown>;
     timezone: string;
+    theme: string;
     fingerprint: string;
     definitions: Record<string, Secret>;
     secretEnv: Record<string, string>;
@@ -404,6 +416,8 @@ async function bootGuest(
         home: HOME,
         workspace: project.workspace,
         mounts: Object.keys(mounts).sort((a, b) => a.length - b.length),
+        // The `name` in agy-nord.json.
+        ...(agent === "agy" && theme === "nord" && { colorScheme: "nord" }),
       },
     }),
     ...(!project &&

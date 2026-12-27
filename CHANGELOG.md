@@ -6,6 +6,8 @@ test transcripts and intermediate fixes live in `git log`; entries through
 
 ## 202612
 
+- 20261228: `agy` follows `just theme` at each start, as `claude` does: Nord
+  is a tracked colour scheme, and Gruvbox stays the terminal's own palette.
 - 20261228: Hex's settings and vocabulary are tracked in
   `_scripts/hex-settings.ts`: `preview` shows what differs and `apply` writes
   it. Meetings is on, so Hex offers to record a call and keeps the transcript

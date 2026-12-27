@@ -215,8 +215,8 @@ just theme nord     # or: just theme gruvbox, the default
 ```
 
 Then reload Ghostty with Cmd+Shift+, and run **Apply Appearance Preferences**
-in Rex's command palette. Open shells, Zed and new Neovim and `claude` sessions
-follow on their own; Pi switches in its settings.
+in Rex's command palette. Open shells, Zed and new Neovim, `claude` and `agy`
+sessions follow on their own; Pi switches in its settings.
 
 #### Managing packages
 

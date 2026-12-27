@@ -6,7 +6,12 @@ import { test } from "node:test";
 import { execFileSync, spawnSync } from "node:child_process";
 import { X509Certificate } from "node:crypto";
 import { createSession } from "../../gondolin/.config/gondolin/session.ts";
-import { probeAccess, seedAuth, trustCa } from "../../gondolin/.config/gondolin/guest/boot.ts";
+import {
+  agyColors,
+  probeAccess,
+  seedAuth,
+  trustCa,
+} from "../../gondolin/.config/gondolin/guest/boot.ts";
 import {
   buildImage,
   imageDirectory,
@@ -805,4 +810,26 @@ test("seedAuth copies only credential files, keeps newer target tokens and ignor
     ".gemini/symlink-token",
   ])
     assert.equal(fs.existsSync(path.join(target, skipped)), false, skipped);
+});
+
+test("selecting agy's colour scheme keeps its other saved settings and leaves an unreadable file alone", t => {
+  const f = mock(t);
+  const home = path.join(f.root, "home"),
+    served = path.join(f.root, "served"),
+    saved = path.join(home, ".gemini/antigravity-cli/settings.json");
+  fs.mkdirSync(served);
+  fs.writeFileSync(path.join(served, "scheme.json"), "{}");
+  agyColors(home, served);
+  assert.equal(fs.existsSync(saved), false, "nothing to select, nothing saved");
+  const own = { permissions: { deny: ["fixture"] }, model: "fixture", trustedWorkspaces: ["/w"] };
+  fs.writeFileSync(saved, JSON.stringify({ ...own, colorScheme: "dark" }));
+  agyColors(home, served, "scheme");
+  const { colorScheme, ...kept } = JSON.parse(fs.readFileSync(saved, "utf8"));
+  assert.deepEqual(kept, own);
+  for (const unreadable of ["{ half", "[]", "null"]) {
+    fs.writeFileSync(saved, unreadable);
+    agyColors(home, served, "scheme");
+    assert.equal(fs.readFileSync(saved, "utf8"), unreadable);
+  }
+  assert.deepEqual(fs.readdirSync(path.dirname(saved)).sort(), ["settings.json", "themes"]);
 });

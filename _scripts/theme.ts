@@ -98,8 +98,8 @@ function apply(theme: Theme): void {
 
   console.log(`
 Next: reload Ghostty (Cmd+Shift+,) and run Apply Appearance Preferences in
-Rex's command palette. Open shells switch at their next prompt, and Neovim
-and claude when they next start; pick the theme in Pi's settings.`);
+Rex's command palette. Open shells switch at their next prompt, and Neovim,
+claude and agy when they next start; pick the theme in Pi's settings.`);
 }
 
 // Zed rewrites its settings itself, so they are a file of its own in

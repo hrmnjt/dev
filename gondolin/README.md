@@ -70,8 +70,8 @@ The one description of what a VM can reach; enforced on the Mac, not by prompts.
   the launcher, tracked agent config and guest global Git config. Alias/hard-link
   writes and protected-parent moves are refused. `_models` and any checkout Pi,
   Claude or Gemini sign-in file are hidden. `agy` gets `agy-settings.json`
-  (`--dangerously-skip-permissions`, sandbox off, terminal colors, usage
-  indicators) plus `CLAUDE.md`/`claude-vm.md` and tracked skills in
+  (`--dangerously-skip-permissions`, sandbox off, usage indicators), its
+  [theme](../THEMES.md), `CLAUDE.md`/`claude-vm.md` and tracked skills in
   `~/.gemini/config/`.
 - **Git:** global config carries Mac settings without includes, identity,
   credential helpers or URL rewrites. Identity comes from `includeIf` for the
@@ -88,15 +88,15 @@ The one description of what a VM can reach; enforced on the Mac, not by prompts.
   one random route returning the clipboard PNG. Copy nothing private while running.
 - **User and disk:** agents are `agent` (UID 1000) with passwordless `sudo`;
   root in the VM gains nothing on the Mac. Root disk is discarded on exit.
-- **Each boot** (`guest/boot.ts`) re-exports mounts, seeds `agy` auth for `agy`,
-  proves read-only paths refuse writes and trusts Gondolin's CA in Chromium's
-  NSS db. Any failure stops launch with no fallback.
+- **Each boot** (`guest/boot.ts`) re-exports mounts, seeds `agy`'s auth and
+  colour scheme, proves read-only paths refuse writes and trusts Gondolin's CA
+  in Chromium's NSS db. Any failure stops launch with no fallback.
 
 ## Change it
 
 - **Versions** live in `pins.json`. Changes to it, `Dockerfile` or baked scripts
-  need `agent-vm build podman` (or `docker`). Launcher, `config.json`,
-  `agy-settings.json` and `guest/boot.ts` apply on the next launch.
+  need `agent-vm build podman` (or `docker`). Launcher, `config.json`, the
+  two `agy-*.json` files and `guest/boot.ts` apply on the next launch.
 - **Building** needs Node 24+, `lz4`, `e2fsprogs` and Docker or Podman. Images
   live in `~/.local/share/agent-vm/images/<fingerprint>/`; missing or stale ones
   stop launch. Old images are not pruned automatically.
