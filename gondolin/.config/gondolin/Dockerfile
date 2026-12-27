@@ -1,9 +1,11 @@
 # syntax=docker/dockerfile:1
+# Each pinned tool has its own stage and its own build argument, so a bump
+# repeats that tool's download and no other. pins.json enters last.
 ARG NODE_IMAGE
 ARG UV_IMAGE
 FROM ${UV_IMAGE} AS uv
-FROM ${NODE_IMAGE}
-ARG TARGETARCH
+
+FROM ${NODE_IMAGE} AS base
 ENV DEBIAN_FRONTEND=noninteractive PLAYWRIGHT_BROWSERS_PATH=/opt/playwright \
     DISABLE_AUTOUPDATER=1
 # iproute2: Gondolin's init brings up loopback and eth0 with `ip`. Without
@@ -14,12 +16,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libnss3-tools iproute2 \
     && rm -rf /var/lib/apt/lists/* \
     && ln -s /usr/bin/fdfind /usr/local/bin/fd
-COPY --from=uv /uv /uvx /usr/local/bin/
-COPY pins.json /opt/agent-pins.json
-RUN node -e 'const p=require("/opt/agent-pins.json");require("node:child_process").execFileSync("npm",["install","-g","@anthropic-ai/claude-code@"+p.claude,"playwright@"+p.playwright],{stdio:"inherit"})'
-RUN node -e 'const fs=require("node:fs"),crypto=require("node:crypto"),{execFileSync}=require("node:child_process");const p=JSON.parse(fs.readFileSync("/opt/agent-pins.json","utf8"));const arch=process.env.TARGETARCH;const assets={arm64:"linux-arm/cli_linux_arm64.tar.gz",amd64:"linux-x64/cli_linux_x64.tar.gz"};if(!assets[arch])throw new Error("Unsupported TARGETARCH: "+arch);const url=`https://storage.googleapis.com/antigravity-public/antigravity-cli/${p.agy}-${p.agyBuild}/${assets[arch]}`;execFileSync("curl",["-fsSL","-o","/tmp/agy.tar.gz",url],{stdio:"inherit"});const actual=crypto.createHash("sha512").update(fs.readFileSync("/tmp/agy.tar.gz")).digest("hex");if(actual!==p.agySha512[arch])throw new Error("agy sha512 mismatch: "+actual);execFileSync("tar",["-xzf","/tmp/agy.tar.gz","-C","/tmp","antigravity"],{stdio:"inherit"});fs.copyFileSync("/tmp/antigravity","/usr/local/bin/agy");fs.chmodSync("/usr/local/bin/agy",0o755);fs.rmSync("/tmp/agy.tar.gz",{force:true});fs.rmSync("/tmp/antigravity",{force:true});'
-RUN playwright install --with-deps chromium && chmod -R a+rX /opt/playwright \
-    && test "$(id -u node)" = 1000 \
+RUN test "$(id -u node)" = 1000 \
     && usermod --login agent --home /home/agent --move-home --shell /bin/bash node \
     && groupmod --new-name agent node \
     && mkdir -p /agent-state /etc/agent-config /home/agent/.claude /home/agent/.pi /home/agent/.gemini \
@@ -30,9 +27,39 @@ RUN playwright install --with-deps chromium && chmod -R a+rX /opt/playwright \
 RUN printf '%s\n' 'Defaults:agent env_keep += "SSL_CERT_FILE CURL_CA_BUNDLE REQUESTS_CA_BUNDLE NODE_EXTRA_CA_CERTS"' \
       'agent ALL=(ALL:ALL) NOPASSWD: ALL' > /etc/sudoers.d/agent \
     && chmod 0440 /etc/sudoers.d/agent && visudo -cf /etc/sudoers.d/agent
+
+# Tool stages install under /out, laid out like /usr/local, and leave npm's
+# download cache behind.
+FROM base AS claude
+ARG CLAUDE
+RUN npm install -g --prefix /out "@anthropic-ai/claude-code@${CLAUDE}"
+
+FROM base AS agy
+ARG TARGETARCH
+ARG AGY
+ARG AGY_BUILD
+ARG AGY_SHA512
+RUN case "$TARGETARCH" in \
+      arm64) asset=linux-arm/cli_linux_arm64.tar.gz ;; \
+      amd64) asset=linux-x64/cli_linux_x64.tar.gz ;; \
+      *) echo "Unsupported TARGETARCH: $TARGETARCH" >&2; exit 1 ;; \
+    esac \
+    && curl -fsSL -o /tmp/agy.tar.gz "https://storage.googleapis.com/antigravity-public/antigravity-cli/${AGY}-${AGY_BUILD}/${asset}" \
+    && echo "${AGY_SHA512}  /tmp/agy.tar.gz" | sha512sum -c - \
+    && mkdir -p /out/bin && tar -xzf /tmp/agy.tar.gz -C /out/bin antigravity \
+    && mv /out/bin/antigravity /out/bin/agy && chmod 755 /out/bin/agy
+
+FROM base
+ARG PLAYWRIGHT
+RUN npm install -g "playwright@${PLAYWRIGHT}" && npm cache clean --force \
+    && playwright install --with-deps chromium && chmod -R a+rX /opt/playwright
+COPY --from=uv /uv /uvx /usr/local/bin/
+COPY --from=agy /out/ /usr/local/
+COPY --from=claude /out/ /usr/local/
 COPY guest/clipboard.ts /usr/local/lib/agent-clipboard.ts
 COPY guest/agent-enter /usr/local/bin/agent-enter
 COPY guest/check-clis.ts /usr/local/lib/agent-check-clis.ts
+COPY pins.json /opt/agent-pins.json
 RUN chmod 755 /usr/local/bin/agent-enter /usr/local/lib/agent-clipboard.ts \
     && ln -s /usr/local/lib/agent-clipboard.ts /usr/local/bin/xclip \
     && ln -s /usr/local/lib/agent-clipboard.ts /usr/local/bin/wl-paste \
