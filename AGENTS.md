@@ -9,13 +9,13 @@ on instructions that add to those guides rather than repeating them.
 The target deployment uses Gondolin as the shared sandbox. Pi's interface and
 provider/OAuth connection stay on the Mac; once its auto-discovered Gondolin
 extension loads, its model filesystem/shell tools run only in the VM. Typed
-`claude` runs Claude Code in separate session VMs; the
-Homebrew Mac CLI keeps its native Bash sandbox settings. Pi's user `!`/`!!` remain
-host commands. See `gondolin/README.md` and the agent package guides.
+`claude` and `agy` run Claude Code and Antigravity CLI in separate session VMs;
+the Homebrew Mac CLIs keep their native sandbox settings. Pi's user `!`/`!!`
+remain host commands. See `gondolin/README.md` and the agent package guides.
 
 The complete worktree and linked common Git directory are mounted at the same
 absolute paths. Use ordinary bash Git commands; identity is selected from the
-primary repository, with no fallback. Host-backed `.pi`, `.claude`, Git hooks,
+primary repository, with no fallback. Host-backed `.pi`, `.claude`, `.gemini`, Git hooks,
 VM launcher/config sources and guest global Git config are read-only. Never
 bypass those protections; ask for a deliberate host edit when needed.
 `.git/config` stays writable, with the documented host-hook/config execution risk.

@@ -1,4 +1,4 @@
-// Host policy shared by Pi and Claude Code. No agent process runs here.
+// Host policy shared by Pi, Claude Code and Antigravity CLI. No agent process runs here.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -45,6 +45,7 @@ export function projectInfo(cwd, home = os.homedir()) {
     ".config",
     ".pi",
     ".claude",
+    ".gemini",
     ".ssh",
     ".aws",
     ".azure",
@@ -255,13 +256,21 @@ const mutating = new Set([
   "writeFile",
 ]);
 const destructive = new Set(["rename", "rmdir", "unlink"]);
-const protectedName = p => p.split("/").some(part => part === ".pi" || part === ".claude");
 // Hook paths are provider-relative, checked before every operation including
 // open/truncate/rename/link. RealFSProvider separately rejects symlink escapes.
-export function providerGuard(root, { readOnly = [], hidden = [], gitCommon = null } = {}) {
+export function providerGuard(
+  root,
+  {
+    readOnly = [],
+    hidden = [],
+    gitCommon = null,
+    protectedNames = [".pi", ".claude", ".gemini"],
+  } = {},
+) {
   root = fs.realpathSync(root);
+  const protectedSet = new Set(protectedNames);
   const isProtected = absolute =>
-    protectedName(absolute) ||
+    absolute.split("/").some(part => protectedSet.has(part)) ||
     readOnly.some(p => inside(p, absolute)) ||
     (gitCommon && inside(path.join(gitCommon, "hooks"), absolute)) ||
     /(^|\/)\.git\/hooks(\/|$)/.test(absolute);
@@ -346,17 +355,59 @@ export function parsePreview(value) {
     throw new Error("--preview needs a guest port between 1 and 65535.");
   return Number(value);
 }
+export function agyAuthDirectory(stateRoot = path.join(os.homedir(), ".local/state/agent-vm")) {
+  return path.join(stateRoot, "agy-auth");
+}
+const AGY_AUTH_SKIP_DIRS = new Set(["brain", "conversations", "logs"]);
+const isAgyAuthFile = name =>
+  name !== "settings.json" && name !== ".DS_Store" && !name.endsWith(".log");
+// True only when dir is a real directory holding at least one credential-like
+// regular file (not settings, logs or conversation state).
+export function hasAgyAuth(dir) {
+  const rootStat = fs.lstatSync(dir, { throwIfNoEntry: false });
+  if (!rootStat || !rootStat.isDirectory() || rootStat.isSymbolicLink()) return false;
+  const walk = current => {
+    for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+      if (entry.isSymbolicLink()) continue;
+      if (entry.isDirectory()) {
+        if (!AGY_AUTH_SKIP_DIRS.has(entry.name) && walk(path.join(current, entry.name)))
+          return true;
+      } else if (entry.isFile() && isAgyAuthFile(entry.name)) {
+        return true;
+      }
+    }
+    return false;
+  };
+  return walk(dir);
+}
 export function agentCommand(agent, args = []) {
-  if (agent !== "claude") throw new Error("Expected claude.");
-  if (args.some(a => /^(login|logout|auth|setup-token|update|upgrade|install|uninstall)$/.test(a)))
-    throw new Error(
-      "Login/update/install commands are disabled; use the documented host setup-token flow or rebuild the pinned image.",
-    );
-  return [
-    "/usr/local/bin/claude",
-    "--dangerously-skip-permissions",
-    "--settings",
-    "/etc/agent-config/claude/settings.json",
-    ...args,
-  ];
+  if (agent === "claude") {
+    if (
+      args.some(a => /^(login|logout|auth|setup-token|update|upgrade|install|uninstall)$/.test(a))
+    )
+      throw new Error(
+        "Login/update/install commands are disabled; use the documented host setup-token flow or rebuild the pinned image.",
+      );
+    return [
+      "/usr/local/bin/claude",
+      "--dangerously-skip-permissions",
+      "--settings",
+      "/etc/agent-config/claude/settings.json",
+      ...args,
+    ];
+  }
+  if (agent === "agy") {
+    if (args.some(a => /^(login|logout|update|install)$/.test(a)))
+      throw new Error(
+        "Login/logout/update/install commands are disabled in work sessions; run agy login/logout or rebuild the pinned image.",
+      );
+    return [
+      "/usr/local/bin/agy",
+      "--dangerously-skip-permissions",
+      "--settings",
+      "/etc/agent-config/agy/settings.json",
+      ...args,
+    ];
+  }
+  throw new Error("Expected claude or agy.");
 }

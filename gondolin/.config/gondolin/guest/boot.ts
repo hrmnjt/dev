@@ -13,8 +13,15 @@ import path from "node:path";
 type Plan = {
   // An IANA zone name, checked by the launcher.
   timezone: string;
-  // Absent for setup-token, which mounts nothing and keeps no state.
-  project?: { hostname: string; home: string; workspace: string; mounts: string[] };
+  // Absent for setup-token and auth-only VMs, which mount no workspace.
+  project?: {
+    agent?: string;
+    hostname: string;
+    home: string;
+    workspace: string;
+    mounts: string[];
+  };
+  auth?: { hostname: string; home: string; mounts: string[] };
 };
 type Result = { status: number | null; stdout: string; stderr: string };
 // Runs a program as the agent. `input` is its stdin; without one it gets /dev/null.
@@ -116,7 +123,8 @@ function nameMachine(hostname: string): void {
 
 // Claude reads its instructions and themes from its state directory and its
 // settings as managed settings: each is a link to the read-only served copy.
-function linkConfig(home: string): void {
+// Antigravity reads its global rules and skills from ~/.gemini/config/.
+function linkConfig(home: string, agent?: string): void {
   for (const directory of [
     `${home}/claude-state`,
     `${home}/.cache`,
@@ -128,6 +136,43 @@ function linkConfig(home: string): void {
   relink("/etc/agent-config/claude/themes", `${home}/claude-state/themes`);
   relink("/etc/agent-config/claude/skills", `${home}/claude-state/skills`);
   relink("/etc/agent-config/claude/settings.json", "/etc/claude-code/managed-settings.json");
+  if (agent === "agy") {
+    fs.mkdirSync(`${home}/.gemini/config`, { recursive: true });
+    relink("/etc/agent-config/claude/CLAUDE.md", `${home}/.gemini/config/AGENTS.md`);
+    relink("/etc/agent-config/claude/skills", `${home}/.gemini/config/skills`);
+  }
+}
+
+const AUTH_SKIP_DIRS = new Set(["brain", "conversations", "logs"]);
+const isAuthFile = (name: string): boolean =>
+  name !== "settings.json" && name !== ".DS_Store" && !name.endsWith(".log");
+
+// Copies credential files from the read-only agy-auth mount into the project
+// home when absent or newer in the source, so refreshed tokens in the project
+// home are preserved. Never follows symlinks in either tree.
+export function seedAuth(sourceDir: string, targetDir: string): void {
+  const walk = (relative: string): void => {
+    const current = path.join(sourceDir, relative);
+    for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+      if (entry.isSymbolicLink()) continue;
+      const rel = relative ? path.join(relative, entry.name) : entry.name;
+      if (entry.isDirectory()) {
+        if (!AUTH_SKIP_DIRS.has(entry.name)) walk(rel);
+      } else if (entry.isFile() && isAuthFile(entry.name)) {
+        const src = path.join(sourceDir, rel);
+        const dst = path.join(targetDir, rel);
+        const dstStat = fs.lstatSync(dst, { throwIfNoEntry: false });
+        if (dstStat?.isSymbolicLink()) continue;
+        const srcStat = fs.statSync(src);
+        if (!dstStat || srcStat.mtimeMs > dstStat.mtimeMs) {
+          fs.mkdirSync(path.dirname(dst), { recursive: true, mode: 0o700 });
+          fs.copyFileSync(src, dst);
+          fs.chmodSync(dst, 0o600);
+        }
+      }
+    }
+  };
+  walk("");
 }
 
 // The agent must be UID 1000, able to use its workspace and home, and unable
@@ -187,17 +232,35 @@ function boot(plan: Plan): void {
   // sandboxd starts every command as root; agent-enter drops to UID 1000.
   const asAgent: AsAgent = (argv, input) => run("/usr/local/bin/agent-enter", argv, input);
   stage("guest timezone setup", () => localTime(plan.timezone));
-  if (!plan.project) return;
-  const { hostname, home, workspace, mounts } = plan.project;
+  if (!plan.project) {
+    if (!plan.auth) return;
+    const { hostname, home, mounts } = plan.auth;
+    for (const target of mounts) stage(`bindfs ${target}`, () => reexport(target));
+    stage("guest mode restore", restoreModes);
+    stage("guest hostname setup", () => nameMachine(hostname));
+    stage("non-root access/write-denial probes", () =>
+      probeAccess(asAgent, {
+        uid: "1000",
+        writable: [home],
+        readOnly: [`${home}/.pi`, `${home}/.claude`],
+      }),
+    );
+    return;
+  }
+  const { agent, hostname, home, workspace, mounts } = plan.project;
   for (const target of mounts) stage(`bindfs ${target}`, () => reexport(target));
   stage("guest mode restore", restoreModes);
   stage("guest hostname setup", () => nameMachine(hostname));
-  stage("guest state/config setup", () => linkConfig(home));
+  stage("guest state/config setup", () => linkConfig(home, agent));
+  if (agent === "agy") stage("guest agy auth seed", () => seedAuth("/etc/agent-auth", home));
   stage("non-root access/write-denial probes", () =>
     probeAccess(asAgent, {
       uid: "1000",
       writable: [workspace, home],
-      readOnly: ["/etc/agent-config", `${home}/.pi`, `${home}/.claude`],
+      readOnly:
+        agent === "agy"
+          ? ["/etc/agent-config", "/etc/agent-auth", `${home}/.pi`, `${home}/.claude`]
+          : ["/etc/agent-config", `${home}/.pi`, `${home}/.claude`, `${home}/.gemini`],
     }),
   );
   // A failure stops launch like every stage: the guide promises this trust, and
