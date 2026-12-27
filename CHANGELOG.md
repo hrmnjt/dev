@@ -6,6 +6,9 @@ test transcripts and intermediate fixes live in `git log`; entries through
 
 ## 202612
 
+- 20261227: The Cloudflare Tunnel's `config.yml` has a place here, the
+  `cloudflared` package, and is linked into `~/.cloudflared` from it. The
+  tunnel's credentials stay beside it at home and are never tracked.
 - 20261226: Selecting text with the mouse in a Rex terminal copies it to the
   clipboard, once **Apply Appearance Preferences** has run from the palette.
 - 20261226: `gbclean` also deletes local branches that were merged by rebase,
