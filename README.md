@@ -97,6 +97,10 @@ just theme gruvbox
 # 12.1. Review and apply intentional behavioral defaults
 ./_scripts/macos-defaults.ts preview
 ./_scripts/macos-defaults.ts apply
+# 12.2. Open Hex once and grant it Microphone and Accessibility, then review
+# and apply its tracked settings and vocabulary
+./_scripts/hex-settings.ts preview
+./_scripts/hex-settings.ts apply
 
 # 13. Local models
 # 13.1. Deploy the llama.cpp package based on llama/README.md
@@ -190,6 +194,18 @@ Backups live under `~/.local/state/hrmnjt-dev/macos-defaults/` and record
 whether each key existed, so a restore can remove an override that was absent
 before. A restore first backs up the current state. Nothing restarts Dock or
 Finder; log out and back in when a setting needs it.
+
+#### Managing Hex settings
+
+```bash
+./_scripts/hex-settings.ts preview    # what differs from the tracked tables
+./_scripts/hex-settings.ts apply      # write those settings, add the vocabulary
+```
+
+Hex keeps its settings and vocabulary in its own data folder, so the tables in
+the script are the tracked copy; Hex must be running. Change a setting in its
+row, or `preview` reports it as a difference. Retention is chosen in Hex and
+refused here, because lowering it deletes history and recordings.
 
 #### Switching themes
 
