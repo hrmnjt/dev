@@ -38,6 +38,16 @@ function git(cwd, args) {
     stdio: ["ignore", "pipe", "pipe"],
   }).trim();
 }
+// The commit of the checkout this launcher runs from, for the guest's report.
+// Null when the launcher is not at its place in a Git checkout.
+export function setupCommit(directory = CONFIG_DIR): string | null {
+  try {
+    const [prefix, commit] = git(directory, ["rev-parse", "--show-prefix", "HEAD"]).split("\n");
+    return prefix === "gondolin/.config/gondolin/" ? commit : null;
+  } catch {
+    return null;
+  }
+}
 export function projectInfo(cwd, home = os.homedir()) {
   cwd = fs.realpathSync(cwd);
   home = fs.realpathSync(home);
