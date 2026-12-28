@@ -15,10 +15,15 @@ const SETTINGS = `
 dictation_hotkey|fn|Hex's own default, holding Option, is AeroSpace's modifier
 labs.cancel_any_mode|true|Escape discards a held or locked dictation, not only a toggled one
 labs.tech_words|true|API, PRs and GitHub are written the usual way in prompts to agents
-meetings.enabled|true|Offer to record calls; recordings and transcripts stay on this Mac
+meetings.enabled|true|Offer to record calls; audio stays on this Mac, Markdown goes to the folder below
 meetings.summaries|mac|Titles and summaries are written here; opencode would send the transcript out
 labs.stop_any_call_recording|true|An offered recording ends with its call instead of running on
-labs.meeting_exclude_dictation|true|A prompt dictated during a call stays out of its transcript`
+labs.meeting_exclude_dictation|true|A prompt dictated during a call stays out of its transcript
+meetings.output_folder|/Users/hrmnjt/code/github.com/hrmnjt/worklog/hexmeet|Meeting Markdown lands in the Obsidian vault
+meetings.export.descriptive_filenames|true|The file is renamed to the meeting's title, keeping its date and time
+labs.spoken_formatting|true|"new line" and "new paragraph" become line breaks, in every app
+labs.stop_phrase|true|Saying "stop dictation" ends a hands-free dictation
+labs.smart_spacing|true|Dictating right after a word adds the missing space`
   .trim()
   .split("\n")
   .map(line => {
