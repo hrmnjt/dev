@@ -20,6 +20,10 @@ test transcripts and intermediate fixes live in `git log`; entries through
   pins is already built; delete its folder to build it again. Bumping one
   tool's pin repeats only that tool's download. Rebuild the image before
   launching.
+- 20261228: Claude and `agy` say when an agent VM's memory, CPUs or disk should
+  change, or when the image lacks a tool: `node /etc/agent-config/vm-report.ts`
+  in the VM shows what the session used. They know the setup is this
+  repository, recommend, and change it only when asked.
 - 20261227: Added `antigravity-cli` to `Brewfile`; typed `agy` now runs
   Antigravity CLI inside Gondolin in bypass mode with isolated `agy login` /
   `agy logout` auth state and read-only `.gemini` protection. Rebuild the image

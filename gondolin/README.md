@@ -21,8 +21,7 @@ pi                            # check the footer shows VM <id> before typing
 claude                        # non-root, no approval prompts
 agy                           # Antigravity CLI, non-root, no approval prompts
 agy --preview 3000 -- -c      # guest localhost:3000 on a Mac-only port; -- before flags
-agy login                     # VM-only Google OAuth (--no-browser, no workspace)
-agy logout                    # clears VM-only agy auth state
+agy login                     # VM-only Google OAuth, no workspace; agy logout clears it
 /opt/homebrew/bin/agy         # Mac Antigravity CLI
 gondolin list                 # running VMs; gondolin attach <id> opens a shell
 ```
@@ -34,8 +33,9 @@ gondolin list                 # running VMs; gondolin attach <id> opens a shell
   `agy` uses `home/.gemini/`, and Pi keeps sessions on the Mac
   ([Pi](../pi/README.md#sessions)). Everything else is gone on exit.
 - **Packages:** guest system packages use `sudo apt-get`; Playwright and
-  Chromium are pinned. A Mac `.venv` cannot run in Linux, so `uv` uses
-  `.venv-vm`; pass `--python .venv-vm` to `uv pip`.
+  Chromium are pinned. A Mac `.venv` cannot run in Linux, so `uv` uses `.venv-vm`.
+- **Size:** `config.json` sets memory, CPUs and disk. Claude and `agy` say when
+  to change them, from `node /etc/agent-config/vm-report.ts` in the VM.
 
 ### Host credentials
 
@@ -81,8 +81,8 @@ The one description of what a VM can reach; enforced on the Mac, not by prompts.
   files. An agent can set `core.hooksPath` for later host Git runs; in the main
   `dev` checkout most files are live Stow sources. Do not run unattended there.
 - **Credentials:** Keychain values stay on the Mac; guests get placeholders
-  swapped only for the hosts above. `agy` stores VM-only OAuth in `agy-auth/`.
-  No SSH agent, host env or proxy is forwarded.
+  swapped only for the hosts above. No SSH agent, host env or proxy is forwarded.
+  A VM is told the Mac's core count and memory size and the launcher's commit.
 - **Network:** public HTTP(S) is open under Gondolin's default policy. Private
   and Mac services are blocked except the clipboard proxy (Claude and `agy`):
   one random route returning the clipboard PNG. Copy nothing private while running.

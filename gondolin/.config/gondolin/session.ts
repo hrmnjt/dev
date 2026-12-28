@@ -13,6 +13,7 @@ import {
   guestEnv,
   providerGuard,
   selectedTheme,
+  setupCommit,
   agyAuthDirectory,
   hasAgyAuth,
 } from "./policy.ts";
@@ -281,6 +282,17 @@ async function hostMounts(
     path.join(os.homedir(), ".config/git/ignore"),
   ].find(file => fs.existsSync(file));
   await put("/gitignore", ignore ? fs.readFileSync(ignore) : "");
+  // For an agent to judge the VM's size: the report the guest's Node runs, and
+  // beside it the little that only the Mac knows. No path, name or setting of
+  // the Mac goes with it.
+  await put("/vm-report.ts", fs.readFileSync(path.join(CONFIG_DIR, "guest/vm-report.ts")));
+  await put(
+    "/vm.json",
+    JSON.stringify({
+      host: { cpus: os.availableParallelism(), memory: os.totalmem() },
+      commit: setupCommit(),
+    }) + "\n",
+  );
   const source = fs.existsSync(path.join(checkout, "claude/.config/agent-vm/claude/settings.json"))
     ? path.join(checkout, "claude/.config/agent-vm/claude")
     : path.join(os.homedir(), ".config/agent-vm/claude");

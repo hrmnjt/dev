@@ -234,6 +234,12 @@ test("boot re-exports exactly the mounts, Git excludes are read-only and Claude 
     async () => config.open("/gitignore", "w"),
     (error: any) => Math.abs(error.errno) === 30,
   );
+  // Of the Mac itself the guest is told only this: no path, name or setting.
+  const told = JSON.parse(await read("/vm.json"));
+  assert.deepEqual(Object.keys(told), ["host", "commit"]);
+  assert.deepEqual(Object.keys(told.host), ["cpus", "memory"]);
+  assert.equal(Number.isInteger(told.host.cpus) && Number.isInteger(told.host.memory), true);
+  assert.match(String(told.commit), /^([0-9a-f]{40}|null)$/);
   const claudeState = path.join(session.state, "claude-state"),
     seeded = path.join(claudeState, ".claude.json");
   assert.deepEqual(JSON.parse(fs.readFileSync(seeded, "utf8")), { hasCompletedOnboarding: true });
