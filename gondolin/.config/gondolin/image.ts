@@ -22,20 +22,23 @@ export function imageSpec() {
 export function imageDirectory(spec = imageSpec()) {
   return path.join(os.homedir(), ".local/share/agent-vm/images", spec.fingerprint);
 }
+function isBuilt(spec, directory) {
+  try {
+    return (
+      readJson(path.join(directory, "agent-image.json")).fingerprint === spec.fingerprint &&
+      fs.existsSync(path.join(directory, "manifest.json"))
+    );
+  } catch {
+    return false;
+  }
+}
 export function requireImage() {
   const spec = imageSpec(),
     directory = imageDirectory(spec);
-  try {
-    if (
-      readJson(path.join(directory, "agent-image.json")).fingerprint !== spec.fingerprint ||
-      !fs.existsSync(path.join(directory, "manifest.json"))
-    )
-      throw new Error();
-  } catch {
+  if (!isBuilt(spec, directory))
     throw new Error(
       "Pinned Gondolin image missing or stale. On the Mac install Docker/Podman, then run: agent-vm build",
     );
-  }
   return { spec, directory };
 }
 // What a test may put in place of the real thing.
@@ -46,10 +49,15 @@ type BuildDependencies = {
 export async function buildImage(runtime = "docker", dependencies: BuildDependencies = {}) {
   if (!["docker", "podman"].includes(runtime))
     throw new Error("Use: agent-vm build docker|podman (install and start it on the Mac first).");
-  const run = dependencies.run ?? (await import("node:child_process")).execFileSync;
-  const { buildAssets } = dependencies.sdk ?? (await loadGondolin());
   const spec = imageSpec(),
     output = imageDirectory(spec);
+  // Same fingerprint, same pinned inputs: a complete image is not built again.
+  if (isBuilt(spec, output)) {
+    console.log(`Already built: ${output}\nDelete that folder to build it again.`);
+    return;
+  }
+  const run = dependencies.run ?? (await import("node:child_process")).execFileSync;
+  const { buildAssets } = dependencies.sdk ?? (await loadGondolin());
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "agent-vm-build-"));
   let staging;
   try {

@@ -99,7 +99,7 @@ The one description of what a VM can reach; enforced on the Mac, not by prompts.
   two `agy-*.json` files and `guest/boot.ts` apply on the next launch.
 - **Building** needs Node 24+, `lz4`, `e2fsprogs` and Docker or Podman. Images
   live in `~/.local/share/agent-vm/images/<fingerprint>/`; missing or stale ones
-  stop launch. Old images are not pruned automatically.
+  stop launch, built ones are not rebuilt until deleted, and none is pruned.
 - **Deploying:** quit running agents, then `just stowall` from the primary
   checkout. Stow links are live source.
 - **Trying a branch without deploying** (for Pi, see [Pi](../pi/README.md#extensions)):
