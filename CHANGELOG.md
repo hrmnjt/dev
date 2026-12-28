@@ -6,8 +6,9 @@ test transcripts and intermediate fixes live in `git log`; entries through
 
 ## 202612
 
-- 20261228: Hex saves meeting Markdown to `hexmeet/` in the worklog vault, named
-  by title. In every app, "new line" and "new paragraph" dictate line breaks,
+- 20261228: Hex records every call it detects, without asking, and saves the
+  Markdown to `hexmeet/` in the worklog vault. A dictation in Obsidian starts
+  with the time. In every app, "new line" and "new paragraph" dictate line breaks,
   and "stop dictation" ends a hands-free dictation.
 - 20261228: `agy` follows `just theme` at each start, as `claude` does: Nord
   is a tracked colour scheme, and Gruvbox stays the terminal's own palette.
