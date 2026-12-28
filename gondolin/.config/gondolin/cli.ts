@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parsePreview, agentCommand, agyAuthDirectory } from "./policy.ts";
@@ -7,6 +8,21 @@ import { keepAwake } from "./caffeinate.ts";
 import { credentialStatus } from "./credentials.ts";
 import { createSession } from "./session.ts";
 import { loadGondolin } from "./sdk.ts";
+
+// Node's setRawMode(true) leaves OPOST/ONLCR enabled on the host PTY, so every
+// bare \n a raw-mode guest TUI (like agy) emits as cursor-down (cud1) becomes
+// \r\n and slams the cursor to column 0. The guest PTY already handles OPOST
+// for cooked programs, so disable it on the host while attached.
+function setOutputPostprocess(enabled: boolean): boolean {
+  try {
+    execFileSync("stty", [enabled ? "opost" : "-opost"], {
+      stdio: ["inherit", "ignore", "ignore"],
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export function launchOptions(argv) {
   const args = [...argv];
@@ -70,6 +86,7 @@ export async function main(argv = process.argv.slice(2)) {
         : agentCommand(agent, args);
   let session;
   let exitCode;
+  let rawOutput = false;
   const awake = keepAwake();
   const controller = new AbortController();
   const stop = () => controller.abort();
@@ -97,6 +114,7 @@ export async function main(argv = process.argv.slice(2)) {
     });
     if (terminal) {
       proc.attach(process.stdin, process.stdout, process.stderr);
+      rawOutput = setOutputPostprocess(false);
       // Only after attach: listening earlier starts the output before the
       // terminal is piped, and the terminal never sees it.
       proc.stdout.on("data", awake.read);
@@ -107,6 +125,7 @@ export async function main(argv = process.argv.slice(2)) {
   } finally {
     process.off("SIGINT", stop);
     process.off("SIGTERM", stop);
+    if (rawOutput) setOutputPostprocess(true);
     awake.close();
     await session?.close();
     if (
