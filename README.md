@@ -205,7 +205,8 @@ Finder; log out and back in when a setting needs it.
 Hex keeps its settings and vocabulary in its own data folder, so the tables in
 the script are the tracked copy; Hex must be running. Change a setting in its
 row, or `preview` reports it as a difference. Retention is chosen in Hex and
-refused here, because lowering it deletes history and recordings.
+refused here, because lowering it deletes history and recordings. `apply` also
+copies `_scripts/hex.config.ts`, Hex's text transforms, into `~/.config/hex`.
 
 #### Switching themes
 
