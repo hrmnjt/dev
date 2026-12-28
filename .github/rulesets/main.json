@@ -44,10 +44,6 @@
           {
             "context": "check (ubuntu-24.04)",
             "integration_id": 15368
-          },
-          {
-            "context": "check (macos-15)",
-            "integration_id": 15368
           }
         ]
       }
