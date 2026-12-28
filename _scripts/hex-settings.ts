@@ -30,6 +30,7 @@ labs.spoken_formatting|true|"new line" and "new paragraph" become line breaks, i
 labs.stop_phrase|true|Saying "stop dictation" ends a hands-free dictation
 labs.smart_spacing|true|Dictating right after a word adds the missing space
 meetings.default_policy|always_record|Every detected call is recorded without asking; tell the others yourself
+meetings.show_recording_indicator|false|The menu bar icon alone shows that a call is being recorded
 dictation_processing.modes|[{"name":"Obsidian","applications":["Obsidian"],"transformations":["journal-time"]}]|A dictation in Obsidian starts with the time`
   .trim()
   .split("\n")
