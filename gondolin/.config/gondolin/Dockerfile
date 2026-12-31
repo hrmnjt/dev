@@ -13,7 +13,7 @@ ENV DEBIAN_FRONTEND=noninteractive PLAYWRIGHT_BROWSERS_PATH=/opt/playwright \
 RUN apt-get update && apt-get install -y --no-install-recommends \
     bash ca-certificates curl git gh ripgrep fd-find jq python3 python3-venv \
     unzip util-linux procps less openssh-client bindfs fuse3 sudo e2fsprogs \
-    libnss3-tools iproute2 \
+    libnss3-tools iproute2 zsh stow luajit \
     && rm -rf /var/lib/apt/lists/* \
     && ln -s /usr/bin/fdfind /usr/local/bin/fd
 RUN test "$(id -u node)" = 1000 \
@@ -49,6 +49,20 @@ RUN case "$TARGETARCH" in \
     && mkdir -p /out/bin && tar -xzf /tmp/agy.tar.gz -C /out/bin antigravity \
     && mv /out/bin/antigravity /out/bin/agy && chmod 755 /out/bin/agy
 
+FROM base AS just
+ARG TARGETARCH
+ARG JUST
+ARG JUST_SHA256
+RUN case "$TARGETARCH" in \
+      arm64) target=aarch64-unknown-linux-musl ;; \
+      amd64) target=x86_64-unknown-linux-musl ;; \
+      *) echo "Unsupported TARGETARCH: $TARGETARCH" >&2; exit 1 ;; \
+    esac \
+    && curl -fsSL -o /tmp/just.tar.gz "https://github.com/casey/just/releases/download/${JUST}/just-${JUST}-${target}.tar.gz" \
+    && echo "${JUST_SHA256}  /tmp/just.tar.gz" | sha256sum -c - \
+    && mkdir -p /out/bin && tar -xzf /tmp/just.tar.gz -C /out/bin just \
+    && chmod 755 /out/bin/just
+
 FROM base
 ARG PLAYWRIGHT
 RUN npm install -g "playwright@${PLAYWRIGHT}" && npm cache clean --force \
@@ -56,6 +70,7 @@ RUN npm install -g "playwright@${PLAYWRIGHT}" && npm cache clean --force \
 COPY --from=uv /uv /uvx /usr/local/bin/
 COPY --from=agy /out/ /usr/local/
 COPY --from=claude /out/ /usr/local/
+COPY --from=just /out/ /usr/local/
 COPY guest/clipboard.ts /usr/local/lib/agent-clipboard.ts
 COPY guest/agent-enter /usr/local/bin/agent-enter
 COPY guest/check-clis.ts /usr/local/lib/agent-check-clis.ts

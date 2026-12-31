@@ -34,6 +34,9 @@ export function verifyClis(pins, { run = execFileSync, readFile = fs.readFileSyn
   const uv = command("/usr/local/bin/uv", ["--version"]);
   if (uv.trim().split(" ")[1] !== pins.uv)
     throw new Error(`uv version output did not match ${pins.uv}: ${uv}`);
+  const just = command("/usr/local/bin/just", ["--version"]);
+  if (just.trim().split(" ")[1] !== pins.just)
+    throw new Error(`just version output did not match ${pins.just}: ${just}`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

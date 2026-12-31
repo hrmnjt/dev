@@ -9,6 +9,7 @@ function fixture() {
     claude: pins.claude + " (Claude Code)",
     agy: pins.agy,
     uv: `uv ${pins.uv} (fixture 2026-11-17)`,
+    just: `just ${pins.just}`,
     versions: { "@anthropic-ai/claude-code": pins.claude, playwright: pins.playwright },
   };
   const deps: any = {
@@ -20,6 +21,7 @@ function fixture() {
     run: (binary, args) => {
       f.calls.push([binary, args]);
       if (binary === "/usr/local/bin/uv") return f.uv;
+      if (binary === "/usr/local/bin/just") return f.just;
       if (binary === "/usr/local/bin/agy") {
         if (f.agyError) throw f.agyError;
         return f.agy;
@@ -31,20 +33,23 @@ function fixture() {
   };
   return { f, deps };
 }
-test("pinned package versions and Claude's, agy's and uv's own version output pass", () => {
+test("pinned package versions and Claude's, agy's, uv's and just's own version output pass", () => {
   const { f, deps } = fixture();
   verifyClis(pins, deps);
   assert.deepEqual(f.calls, [
     ["/usr/local/bin/claude", ["--version"]],
     ["/usr/local/bin/agy", ["--version"]],
     ["/usr/local/bin/uv", ["--version"]],
+    ["/usr/local/bin/just", ["--version"]],
   ]);
   assert.ok(
     pins.uvImage.includes(`:${pins.uv}@sha256:`),
     "uv image tag matches the pinned version",
   );
-  for (const arch of ["arm64", "amd64"])
+  for (const arch of ["arm64", "amd64"]) {
     assert.match(pins.agySha512[arch], /^[a-f0-9]{128}$/, `agy sha512 for ${arch}`);
+    assert.match(pins.justSha256[arch], /^[a-f0-9]{64}$/, `just sha256 for ${arch}`);
+  }
 });
 test("CLI failure reports command, status, stdout and stderr instead of a silent grep failure", () => {
   const { f, deps } = fixture();
@@ -82,4 +87,7 @@ test("package and executable version mismatches remain fail-closed", () => {
   const uv = fixture();
   uv.f.uv = `uv ${pins.uv}0`;
   assert.throws(() => verifyClis(pins, uv.deps), /uv version output did not match/);
+  const just = fixture();
+  just.f.just = `just ${pins.just}0`;
+  assert.throws(() => verifyClis(pins, just.deps), /just version output did not match/);
 });

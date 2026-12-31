@@ -76,6 +76,8 @@ export async function buildImage(runtime = "docker", dependencies: BuildDependen
       AGY_BUILD: pins.agyBuild,
       AGY_SHA512: pins.agySha512[platform],
       CLAUDE: pins.claude,
+      JUST: pins.just,
+      JUST_SHA256: pins.justSha256[platform],
     };
     run(
       runtime,

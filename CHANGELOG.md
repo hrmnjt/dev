@@ -6,6 +6,9 @@ test transcripts and intermediate fixes live in `git log`; entries through
 
 ## 202612
 
+- 20261231: Agent VM images now include pinned `just` plus `zsh`, `stow` and
+  `luajit` so `just check` and `just test` run in full inside VMs. Rebuild the
+  image before launching.
 - 20261228: Hex records every call it detects, without asking, and saves the
   Markdown to `hexmeet/` in the worklog vault. A dictation in Obsidian starts
   with the time. In every app, "new line" and "new paragraph" dictate line breaks,
