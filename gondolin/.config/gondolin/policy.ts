@@ -362,7 +362,7 @@ export function providerGuard(
 
 export function parsePreview(value) {
   if (!/^[1-9][0-9]{0,4}$/.test(value) || Number(value) > 65535)
-    throw new Error("--preview needs a guest port between 1 and 65535.");
+    throw new Error("Preview needs a guest port between 1 and 65535.");
   return Number(value);
 }
 export function agyAuthDirectory(stateRoot = path.join(os.homedir(), ".local/state/agent-vm")) {

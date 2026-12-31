@@ -6,6 +6,9 @@ test transcripts and intermediate fixes live in `git log`; entries through
 
 ## 202612
 
+- 20261231: `agent-vm preview [PORT | off] [--vm ID]` replaces `--preview PORT`
+  for `claude`, `agy` and `pi`. VMs start with no Mac listener until you toggle
+  a guest port on from the Mac (or `!agent-vm preview PORT` in Pi).
 - 20261231: Agent VM images now include pinned `just` plus `zsh`, `stow` and
   `luajit` so `just check` and `just test` run in full inside VMs. Rebuild the
   image before launching.

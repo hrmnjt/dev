@@ -2,10 +2,11 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
-import { parsePreview, agentCommand, agyAuthDirectory } from "./policy.ts";
+import { agentCommand, agyAuthDirectory } from "./policy.ts";
 import { buildImage, requireImage } from "./image.ts";
 import { keepAwake } from "./caffeinate.ts";
 import { credentialStatus } from "./credentials.ts";
+import { runPreview } from "./preview.ts";
 import { createSession } from "./session.ts";
 import { loadGondolin } from "./sdk.ts";
 
@@ -24,28 +25,22 @@ function setOutputPostprocess(enabled: boolean): boolean {
   }
 }
 
-export function launchOptions(argv) {
-  const args = [...argv];
-  let preview;
-  if (args[0] === "--preview") {
-    preview = parsePreview(args[1] ?? "");
-    args.splice(0, 2);
-  }
-  if (args[0] === "--") args.shift();
-  return { preview, args };
-}
 // Pi has no launcher: its installer owns `pi`, and the Gondolin extension
 // starts the VM. Claude and Antigravity run inside session VMs from here.
 export async function main(argv = process.argv.slice(2)) {
   const [agent, ...rest] = argv;
   if (!agent || ["--help", "help"].includes(agent)) {
     console.log(
-      "agent-vm build docker|podman\nagent-vm doctor\nclaude [--preview PORT] [Claude options]\nclaude setup-token  # throwaway VM, no host mounts or supplied credentials\nagy [--preview PORT] [Antigravity options]\nagy login | agy logout  # throwaway VM, no workspace mounted",
+      "agent-vm build docker|podman\nagent-vm doctor\nagent-vm preview [PORT | off] [--vm ID]\nclaude [Claude options]\nclaude setup-token  # throwaway VM, no host mounts or supplied credentials\nagy [Antigravity options]\nagy login | agy logout  # throwaway VM, no workspace mounted",
     );
     return 0;
   }
   if (agent === "build") {
     await buildImage(rest[0]);
+    return 0;
+  }
+  if (agent === "preview") {
+    await runPreview(rest);
     return 0;
   }
   if (agent === "doctor") {
@@ -70,11 +65,9 @@ export async function main(argv = process.argv.slice(2)) {
     }
     return warnings ? 1 : 0;
   }
-  const { preview, args } = launchOptions(rest);
+  const args = rest;
   const setupToken = agent === "claude" && args.length === 1 && args[0] === "setup-token";
   const agyAuth = agent === "agy" && (args[0] === "login" || args[0] === "logout");
-  if (setupToken && preview) throw new Error("setup-token cannot publish previews.");
-  if (agyAuth && preview) throw new Error("agy login/logout cannot publish previews.");
   const command = setupToken
     ? ["/usr/local/bin/claude", "setup-token"]
     : agyAuth && args[0] === "login"
@@ -95,15 +88,10 @@ export async function main(argv = process.argv.slice(2)) {
   try {
     session = await createSession({
       agent,
-      preview,
       setupToken,
       authOnly: agyAuth,
       signal: controller.signal,
     });
-    if (session.ingress)
-      console.error(
-        `Preview: ${session.env.AGENT_PREVIEW_URL} (guest port ${preview}; loopback only)`,
-      );
     const terminal = Boolean(process.stdin.isTTY && process.stdout.isTTY);
     const proc = session.exec(command, {
       pty: terminal,

@@ -18,7 +18,12 @@ import {
   imageSpec,
   requireImage,
 } from "../../gondolin/.config/gondolin/image.ts";
-import { launchOptions } from "../../gondolin/.config/gondolin/cli.ts";
+import {
+  controlDirectory,
+  listPreviewSessions,
+  parsePreviewArgs,
+  runPreview,
+} from "../../gondolin/.config/gondolin/preview.ts";
 import { loadGondolin } from "../../gondolin/.config/gondolin/sdk.ts";
 import { gondolinSdk, GONDOLIN_DEPS } from "./fixtures/sdk.ts";
 const sdk = await gondolinSdk();
@@ -30,19 +35,28 @@ process.on("exit", () => fs.rmSync(process.env.HOME, { recursive: true, force: t
 // The fixture is deliberately loose: tests reach into it and replace parts.
 function mock(
   t,
-  { failCreate = false, failProbe = false, startupOutput, guestResult }: Record<string, any> = {},
+  {
+    id = "fixture-vm",
+    root: sharedRoot,
+    failCreate = false,
+    failProbe = false,
+    startupOutput,
+    guestResult,
+  }: Record<string, any> = {},
 ): any {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "agent-vm-session-"));
-  fs.mkdirSync(path.join(root, "workspace"));
-  execFileSync("git", ["init", "-q", path.join(root, "workspace")]);
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const root = sharedRoot ?? fs.mkdtempSync(path.join(os.tmpdir(), "avm-"));
+  if (!sharedRoot) {
+    fs.mkdirSync(path.join(root, "workspace"));
+    execFileSync("git", ["init", "-q", path.join(root, "workspace")]);
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  }
   const calls = [],
     specs = [];
   let closed = 0,
     clipboardClosed = 0,
     nextResult = null;
   const vm = {
-    id: "fixture-vm",
+    id,
     fs: { readFile: async () => JSON.stringify({ fingerprint: "fixture" }) },
     exec(command, opts) {
       calls.push({ command, opts });
@@ -88,7 +102,7 @@ function mock(
       }),
       keychainValue: name =>
         ({ github: "github_pat_fake-real", claude: "sk-ant-oat01-fake-real" })[name],
-      stateRoot: path.join(root, "state"),
+      stateRoot: path.join(root, "s"),
       // Never the Mac's real `just theme` selection.
       themeFile: path.join(root, "theme"),
       startClipboard: async () => ({
@@ -126,10 +140,10 @@ const asSelf = (argv: string[], input?: Buffer) => {
   return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
 };
 
-test("one explicit VM per session, exact mounts, guest-only bash, loopback opt-in previews and cleanup", async t => {
+test("one explicit VM per session, exact mounts, guest-only bash, no default preview listener and cleanup", async t => {
   const f = mock(t);
   const session = await createSession(
-    { agent: "claude", cwd: path.join(f.root, "workspace"), preview: 3000 },
+    { agent: "claude", cwd: path.join(f.root, "workspace") },
     f.deps,
   );
   const spec = f.specs[0];
@@ -145,17 +159,21 @@ test("one explicit VM per session, exact mounts, guest-only bash, loopback opt-i
   assert.equal(spec.env.CLAUDE_CODE_OAUTH_TOKEN.startsWith("sk-ant-oat01-"), true);
   assert.notEqual(spec.env.CLAUDE_CODE_OAUTH_TOKEN, "sk-ant-oat01-fake-real");
   assert.equal(spec.env.SSH_AUTH_SOCK, undefined);
+  assert.equal(spec.env.AGENT_PREVIEW_URL, undefined);
   assert.deepEqual(spec.tcp.hosts, { "clipboard.agent.internal:18765": "127.0.0.1:9876" });
   assert.ok(!Object.keys(spec.vfs.mounts).includes(os.homedir()));
   assert.equal(spec.vfs.mounts["/etc/agent-config"].readonly, true);
   assert.ok(bootCall(f), "the guest is booted before the session is handed over");
-  assert.deepEqual(f.calls.find(c => c.routes).routes, [
-    { prefix: "/", port: 3000, stripPrefix: true },
-  ]);
-  assert.deepEqual(f.calls.find(c => c.ingress).ingress, {
-    listenHost: "127.0.0.1",
-    listenPort: 0,
-  });
+  assert.equal(
+    f.calls.some(c => c.routes || c.ingress),
+    false,
+    "no ingress route or host listener exists until explicitly toggled",
+  );
+  const ctlDir = controlDirectory(f.deps.stateRoot);
+  assert.equal(path.dirname(session.controlSocket), ctlDir);
+  assert.equal(fs.statSync(ctlDir).mode & 0o777, 0o700);
+  assert.equal(fs.statSync(session.controlSocket).mode & 0o777, 0o600);
+  assert.ok(!Object.keys(spec.vfs.mounts).includes(ctlDir));
   let text = "";
   const result = await session.bash("printf guest", session.project.cwd, {
     onData: b => {
@@ -170,6 +188,7 @@ test("one explicit VM per session, exact mounts, guest-only bash, loopback opt-i
   assert.equal(command.opts.env.ANTHROPIC_API_KEY, undefined);
   await session.close();
   await session.close();
+  assert.equal(fs.existsSync(session.controlSocket), false);
   assert.equal(f.closed, 1);
   assert.equal(f.clipboardClosed, 1);
 });
@@ -552,7 +571,8 @@ test("setup-token is a throwaway VM with no mounts, state, supplied credentials 
   assert.deepEqual(bootPlan(f), { timezone: "Asia/Dubai" });
   assert.equal(f.specs[0].env.GH_TOKEN, undefined);
   assert.equal(session.state, undefined);
-  assert.equal(fs.existsSync(path.join(f.root, "state")), false);
+  assert.equal(session.controlSocket, undefined);
+  assert.equal(fs.existsSync(f.deps.stateRoot), false);
   await session.close();
 });
 
@@ -699,17 +719,150 @@ test("a rebuild leaves the image files of running VMs untouched and swaps in a c
   assert.equal(requireImage().directory, imageDirectory());
 });
 
-test("image identity is pinned and command publication is opt-in", () => {
+test("image identity is pinned and preview arguments are validated", () => {
   assert.deepEqual(imageSpec(), imageSpec());
   assert.match(imageSpec().pins.nodeImage, /@sha256:[a-f0-9]{64}$/);
-  assert.deepEqual(launchOptions(["--preview", "3000", "--", "-p", "fixture"]), {
-    preview: 3000,
-    args: ["-p", "fixture"],
+  assert.deepEqual(parsePreviewArgs([]), { action: "list", vm: undefined });
+  assert.deepEqual(parsePreviewArgs(["3000"]), { action: "set", port: 3000, vm: undefined });
+  assert.deepEqual(parsePreviewArgs(["off", "--vm", "abc123"]), { action: "off", vm: "abc123" });
+  assert.deepEqual(parsePreviewArgs(["--vm=abc123", "5173"]), {
+    action: "set",
+    port: 5173,
+    vm: "abc123",
   });
-  assert.deepEqual(launchOptions(["-p", "fixture"]), {
-    preview: undefined,
-    args: ["-p", "fixture"],
+  for (const bad of [["0"], ["65536"], ["abc"], ["--vm"], ["--bogus"], ["3000", "4000"]])
+    assert.throws(() => parsePreviewArgs(bad), JSON.stringify(bad));
+});
+
+test("on-demand host preview enables once, switches ports, gates guest rewrites and clears on off", async t => {
+  const f = mock(t, { id: "preview-1111" });
+  const ws = path.join(f.root, "workspace");
+  const subdir = path.join(ws, "app");
+  fs.mkdirSync(subdir, { recursive: true });
+  const session = await createSession({ agent: "claude", cwd: ws }, f.deps);
+  t.after(() => session.close());
+  assert.equal(
+    f.calls.some(c => c.ingress),
+    false,
+  );
+  const lines = [];
+  const opts = { cwd: subdir, stateRoot: f.deps.stateRoot, log: line => lines.push(line) };
+  await runPreview(["3000"], opts);
+  const ingressCalls = () => f.calls.filter(c => c.ingress);
+  const routeCalls = () => f.calls.filter(c => c.routes);
+  assert.equal(ingressCalls().length, 1);
+  assert.equal(ingressCalls()[0].ingress.listenHost, "127.0.0.1");
+  assert.equal(ingressCalls()[0].ingress.listenPort, 0);
+  const isAllowed = ingressCalls()[0].ingress.hooks.isAllowed;
+  assert.deepEqual(routeCalls().at(-1).routes, [{ prefix: "/", port: 3000, stripPrefix: true }]);
+  assert.equal(await isAllowed({ route: { port: 3000 } }), true);
+  assert.equal(await isAllowed({ route: { port: 8080 } }), false);
+  await runPreview(["5173"], opts);
+  assert.equal(ingressCalls().length, 1);
+  assert.deepEqual(routeCalls().at(-1).routes, [{ prefix: "/", port: 5173, stripPrefix: true }]);
+  assert.equal(await isAllowed({ route: { port: 5173 } }), true);
+  assert.equal(await isAllowed({ route: { port: 3000 } }), false);
+  await runPreview(["off"], opts);
+  assert.deepEqual(routeCalls().at(-1).routes, []);
+  for (const port of [3000, 5173, 8080]) assert.equal(await isAllowed({ route: { port } }), false);
+  await runPreview(["4000"], opts);
+  assert.equal(ingressCalls().length, 1);
+  assert.deepEqual(routeCalls().at(-1).routes, [{ prefix: "/", port: 4000, stripPrefix: true }]);
+  assert.equal(await isAllowed({ route: { port: 4000 } }), true);
+  assert.equal(await isAllowed({ route: { port: 5173 } }), false);
+  assert.match(lines[0], /^http:\/\/127\.0\.0\.1:4567\//);
+  assert.match(lines[2], /^Preview off/);
+});
+
+test("preview control isolates concurrent VMs, rejects symlinks and bad ports, and prunes dead sockets", async t => {
+  const f1 = mock(t, { id: "vm-alpha-1111" });
+  const f2 = mock(t, { id: "vm-beta-2222", root: f1.root });
+  const ws = path.join(f1.root, "workspace");
+  const unrelated = path.join(f1.root, "other");
+  fs.mkdirSync(unrelated, { recursive: true });
+  const s1 = await createSession({ agent: "claude", cwd: ws }, f1.deps);
+  const s2 = await createSession({ agent: "pi", cwd: ws }, f2.deps);
+  t.after(async () => {
+    await s1.close();
+    await s2.close();
   });
+  await assert.rejects(
+    runPreview(["3000"], { cwd: ws, stateRoot: f1.deps.stateRoot, log: () => {} }),
+    /--vm/,
+  );
+  assert.equal(
+    f1.calls.some(c => c.ingress),
+    false,
+  );
+  assert.equal(
+    f2.calls.some(c => c.ingress),
+    false,
+  );
+  await assert.rejects(
+    runPreview(["3000"], { cwd: unrelated, stateRoot: f1.deps.stateRoot, log: () => {} }),
+    /No running agent VM/,
+  );
+  assert.equal(
+    f1.calls.some(c => c.ingress),
+    false,
+  );
+  assert.equal(
+    f2.calls.some(c => c.ingress),
+    false,
+  );
+  for (const bad of ["0", "65536", "abc"])
+    await assert.rejects(
+      runPreview([bad], { cwd: ws, stateRoot: f1.deps.stateRoot, log: () => {} }),
+    );
+  assert.equal(
+    f1.calls.some(c => c.ingress),
+    false,
+  );
+  assert.equal(
+    f2.calls.some(c => c.ingress),
+    false,
+  );
+  await runPreview(["3000", "--vm", "vm-beta"], {
+    cwd: unrelated,
+    stateRoot: f1.deps.stateRoot,
+    log: () => {},
+  });
+  assert.equal(
+    f1.calls.some(c => c.ingress),
+    false,
+  );
+  assert.equal(f2.calls.filter(c => c.ingress).length, 1);
+  // Stale dead socket is pruned; ordinary files and symlinks stay untouched.
+  const ctlDir = controlDirectory(f1.deps.stateRoot);
+  const deadSock = path.join(ctlDir, "deadbeef.sock");
+  const keepFile = path.join(ctlDir, "keep.txt");
+  const keepLink = path.join(ctlDir, "11111111.sock");
+  fs.writeFileSync(keepFile, "keep");
+  fs.symlinkSync(keepFile, keepLink);
+  const listener = spawnSync(
+    process.execPath,
+    [
+      "-e",
+      `import("node:net").then(({createServer})=>{const s=createServer();s.listen(${JSON.stringify(deadSock)},()=>process.kill(process.pid,"SIGKILL"))})`,
+    ],
+    { timeout: 5000 },
+  );
+  assert.equal(listener.signal, "SIGKILL");
+  assert.equal(fs.lstatSync(deadSock).isSocket(), true);
+  const listed = await listPreviewSessions(f1.deps.stateRoot);
+  assert.equal(listed.length, 2);
+  assert.equal(fs.existsSync(deadSock), false);
+  assert.equal(fs.readFileSync(keepFile, "utf8"), "keep");
+  assert.equal(fs.lstatSync(keepLink).isSymbolicLink(), true);
+  // Refuses a symlink control directory.
+  const symState = path.join(f1.root, "sym");
+  fs.mkdirSync(symState, { recursive: true });
+  fs.symlinkSync(ctlDir, controlDirectory(symState));
+  await assert.rejects(listPreviewSessions(symState), /must not be a symlink/);
+  await assert.rejects(
+    createSession({ agent: "claude", cwd: ws }, { ...f1.deps, stateRoot: symState }),
+    /must not be a symlink/,
+  );
 });
 
 test("agy work sessions require agy-auth, mount it read-only, serve trustedWorkspaces and isolate credentials", async t => {
@@ -761,6 +914,8 @@ test("agy auth-only sessions mount only agy-auth without workspace, credentials 
   ]);
   assert.equal(spec.tcp, undefined);
   assert.equal(spec.env.GH_TOKEN, undefined);
+  assert.equal(session.controlSocket, undefined);
+  assert.equal(fs.existsSync(controlDirectory(f.deps.stateRoot)), false);
   assert.equal(bootPlan(f).project, undefined);
   assert.deepEqual(bootPlan(f).auth.mounts.sort(), [
     "/home/agent",
