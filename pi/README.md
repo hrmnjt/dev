@@ -20,7 +20,7 @@ loaded, a VM that fails to start shuts Pi down; nothing falls back to the Mac.
 
 | Extension | What it adds |
 | --- | --- |
-| `gondolin.ts` | `read`, `write`, `edit` and `bash` in the VM; `/gondolin` reports the VM and workspace |
+| `gondolin.ts` | `read`, `write`, `edit` and `bash` in the VM; `/gondolin` and `/preview` |
 | `uv.ts` | Refuses `pip`, `poetry` and `python -m pip`, `venv` or `py_compile`, also behind `sudo` or `env`; `/uv-help` |
 | `answer.ts` | `/answer`: a form for the questions in the last reply |
 | `clipboard-image.ts` | Ctrl+V attaches the clipboard image; pick a model that reads images |

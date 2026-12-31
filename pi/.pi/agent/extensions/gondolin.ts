@@ -191,6 +191,29 @@ export default function (pi: ExtensionAPI) {
       );
     },
   });
+  pi.registerCommand("preview", {
+    description: "Expose a guest localhost port on Mac loopback (PORT | off)",
+    handler: async (args, ctx) => {
+      try {
+        const active = await ready();
+        const arg = String(args ?? "").trim();
+        if (!arg) {
+          const s = active.preview.status();
+          ctx.ui.notify(s.active ? `${s.url} (guest :${s.port})` : "Preview off", "info");
+          return;
+        }
+        if (arg === "off") {
+          await active.preview.off();
+          ctx.ui.notify("Preview off", "info");
+          return;
+        }
+        const s = await active.preview.set(arg);
+        ctx.ui.notify(`${s.url} (guest :${s.port})`, "info");
+      } catch (error) {
+        ctx.ui.notify(error instanceof Error ? error.message : String(error), "error");
+      }
+    },
+  });
   pi.on("before_agent_start", async event => {
     const active = await ready();
     return {

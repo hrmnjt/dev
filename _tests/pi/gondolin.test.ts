@@ -167,6 +167,29 @@ test("guest-home normalization, supported images and bounded regular-file reads"
   await f.hooks.get("session_shutdown")({}, f.ctx);
 });
 
+test("/preview command reports status, toggles guest ports and surfaces invalid port errors", async () => {
+  const f = fixture();
+  const handler = f.commands.get("preview").handler;
+  await handler("", f.ctx);
+  assert.equal(f.state.notices.at(-1), "Preview off");
+  await handler("5173", f.ctx);
+  assert.equal(f.state.notices.at(-1), "http://127.0.0.1:4567/ (guest :5173)");
+  await handler("", f.ctx);
+  assert.equal(f.state.notices.at(-1), "http://127.0.0.1:4567/ (guest :5173)");
+  await handler("off", f.ctx);
+  assert.equal(f.state.notices.at(-1), "Preview off");
+  await handler("0", f.ctx);
+  assert.match(f.state.notices.at(-1), /between 1 and 65535/);
+  assert.deepEqual(
+    f.state.calls.filter(c => c[0] === "preview"),
+    [
+      ["preview", "set", 5173],
+      ["preview", "off"],
+    ],
+  );
+  await f.hooks.get("session_shutdown")({}, f.ctx);
+});
+
 test("overflow bridge rejects arbitrary host files and symlink/hardlink aliases", () => {
   const bridge = new VmOutputs();
   const ordinary = path.join(os.tmpdir(), "agent-vm-not-sdk-" + process.pid);
