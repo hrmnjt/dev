@@ -5,8 +5,10 @@
   `--python .venv-vm` to `uv pip`. A Mac-built `.venv` cannot run here; never
   modify or recreate it.
 - Previews are off by default; nothing listens on the Mac until the user runs
-  `agent-vm preview PORT` there (or `agent-vm preview off`). Start web servers
-  on guest `localhost` and tell the user the port.
+  `agent-vm preview PORT` there (or `agent-vm preview off`). Whenever you start
+  a web server or preview, listen on guest `localhost` and explicitly give the
+  user the exact command to run on the Mac: `agent-vm preview <port>` (and
+  `agent-vm preview off` when done).
 - `node /etc/agent-config/vm-report.ts` shows this VM's memory, CPUs and disk
   beside what the session has used of them and what the Mac has. When the VM
   itself holds the work back (a process killed for memory, a full disk,
