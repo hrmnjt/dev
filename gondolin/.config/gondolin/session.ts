@@ -20,6 +20,7 @@ import {
 import { requireImage } from "./image.ts";
 import { type Secret, secretDefinitions } from "./credentials.ts";
 import { startClipboard } from "./clipboard.ts";
+import { createPreviewController, startPreviewControl } from "./preview.ts";
 import { loadGondolin } from "./sdk.ts";
 
 // What a test may put in place of the real thing.
@@ -44,7 +45,6 @@ export async function createSession(options, dependencies: Dependencies = {}) {
   const {
     agent,
     cwd = process.cwd(),
-    preview,
     resources = {},
     outputDirectory,
     setupToken = false,
@@ -86,7 +86,7 @@ export async function createSession(options, dependencies: Dependencies = {}) {
   const env: Record<string, string> = { ...guestEnv(secretEnv), TZ: timezone };
   // `just theme`'s selection (THEMES.md), for what is served and what boot sets.
   const theme = selectedTheme(dependencies.themeFile);
-  let clipboard, vm;
+  let clipboard, vm, control;
   try {
     // setup-token mounts no host path and keeps no state.
     // authOnly mounts only the shared agy-auth directory at HOME.
@@ -141,9 +141,19 @@ export async function createSession(options, dependencies: Dependencies = {}) {
       definitions,
       secretEnv,
     });
-    return await openSession(vm, { agent, project, env, state, preview, clipboard });
+    const preview = project ? createPreviewController(vm) : undefined;
+    if (project && preview) {
+      control = await startPreviewControl({
+        vm,
+        agent,
+        project,
+        controller: preview,
+        stateRoot: dependencies.stateRoot,
+      });
+    }
+    return await openSession(vm, { agent, project, env, state, clipboard, preview, control });
   } catch (error) {
-    await Promise.allSettled([vm?.close(), clipboard?.close()]);
+    await Promise.allSettled([control?.close(), vm?.close(), clipboard?.close()]);
     if (signal?.aborted) throw new Error("Agent startup cancelled; no host fallback.");
     // Do not include SDK requests, environments or token-bearing exception data.
     if (
@@ -454,17 +464,9 @@ async function bootGuest(
   );
 }
 
-// What the agent's side holds: the VM, the preview address if one was asked
-// for, and the only ways to run or write anything, all as the guest's user.
-async function openSession(vm, { agent, project, env, state, preview, clipboard }) {
-  let ingress;
-  if (preview) {
-    vm.setIngressRoutes([{ prefix: "/", port: preview, stripPrefix: true }]);
-    ingress = await vm.enableIngress({ listenHost: "127.0.0.1", listenPort: 0 });
-    // For the person at the Mac, through the agent: the status line shows its port.
-    // The guest itself cannot reach the Mac's loopback.
-    env.AGENT_PREVIEW_URL = `http://${ingress.host}:${ingress.port}/`;
-  }
+// What the agent's side holds: the VM, its optional host-only preview control,
+// and the only ways to run or write anything, all as the guest's user.
+async function openSession(vm, { agent, project, env, state, clipboard, preview, control }) {
   // Claude keeps its VM busy for the whole session. Pi's VM idles
   // between tool calls, and Gondolin re-syncs it when it resumes.
   const clockTimer =
@@ -482,15 +484,20 @@ async function openSession(vm, { agent, project, env, state, preview, clipboard 
     project,
     env,
     state,
-    ingress,
+    preview,
+    controlSocket: control?.socketPath,
     async close() {
       if (closed) return;
       closed = true;
       clearInterval(clockTimer);
       try {
-        await vm.close();
+        await control?.close();
       } finally {
-        await clipboard?.close();
+        try {
+          await vm.close();
+        } finally {
+          await clipboard?.close();
+        }
       }
     },
     // The SDK merges VM defaults (including its CA bundle variables) with this

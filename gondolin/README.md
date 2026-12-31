@@ -20,14 +20,14 @@ Nothing installs, logs in, rebuilds, deploys or changes GitHub settings alone.
 pi                            # check the footer shows VM <id> before typing
 claude                        # non-root, no approval prompts
 agy                           # Antigravity CLI, non-root, no approval prompts
-agy --preview 3000 -- -c      # guest localhost:3000 on a Mac-only port; -- before flags
+agent-vm preview 3000         # guest localhost:3000 on a Mac-only port (off, or blank to list; --vm ID)
 agy login                     # VM-only Google OAuth, no workspace; agy logout clears it
 /opt/homebrew/bin/agy         # Mac Antigravity CLI
 gondolin list                 # running VMs; gondolin attach <id> opens a shell
 ```
 
-- **Preview** listens on Mac loopback on a launch-time port (`AGENT_PREVIEW_URL`
-  in the guest, shown on Claude's status line); it cannot be added later.
+- **Preview** stays off until toggled from the Mac with `agent-vm preview`
+  (works for `claude`, `agy` and `pi`; loopback only, gated to that port).
 - **State** is `~/.local/state/agent-vm/<primary-hash>/<agent>/home/`, shared by
   a project's worktrees and parallel sessions. Claude uses `home/claude-state/`,
   `agy` uses `home/.gemini/`, and Pi keeps sessions on the Mac

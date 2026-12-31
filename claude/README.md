@@ -21,7 +21,6 @@ VM's bypass settings never reach `~/.claude`, so the Mac CLI cannot inherit them
 ```bash
 claude                      # in the VM
 claude --resume             # this project's sessions
-claude --preview 3000       # a guest port on a Mac-only port
 claude setup-token          # a throwaway VM, for the Keychain token
 /opt/homebrew/bin/claude    # the Mac CLI
 ```
@@ -29,7 +28,7 @@ claude setup-token          # a throwaway VM, for the Keychain token
 In the VM, Claude:
 
 - starts on Fable 5.2 at `xhigh` effort; Opus keeps its saved `xhigh`;
-- shows `model | effort | folder | branch | ctx N% | preview PORT` on its status line;
+- shows `model | effort | folder | branch | ctx N%` on its status line;
 - follows `just theme` at launch ([Themes](../THEMES.md)). The theme is a
   managed setting, so `/theme` cannot change it: restart `claude` after a switch;
 - skips first-run onboarding and the bypass-mode confirmation, but asks its
