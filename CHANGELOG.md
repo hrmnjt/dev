@@ -4,6 +4,13 @@ Workflow changes worth remembering, newest first. Older implementation details,
 test transcripts and intermediate fixes live in `git log`; entries through
 [1.0.0] remain one baseline block.
 
+## 202701
+
+- 20270101: `main` requires up-to-date rebase-only pull requests with linear
+  history, `check (ubuntu-24.04)` passing, and no admin bypass; the repo
+  settings enable branch update suggestions, auto-merge, and automatic branch
+  deletion. Apply the ruleset and settings from the Mac after merging.
+
 ## 202612
 
 - 20261231: `agent-vm preview [PORT | off] [--vm ID]` replaces `--preview PORT`
