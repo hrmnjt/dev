@@ -145,7 +145,7 @@ function linkConfig(home: string, agent?: string): void {
   }
 }
 
-const AUTH_SKIP_DIRS = new Set(["brain", "conversations", "logs"]);
+const AUTH_SKIP_DIRS = new Set(["brain", "cache", "conversations", "logs"]);
 const isAuthFile = (name: string): boolean =>
   name !== "settings.json" && name !== ".DS_Store" && !name.endsWith(".log");
 

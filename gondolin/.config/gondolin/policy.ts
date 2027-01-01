@@ -368,7 +368,7 @@ export function parsePreview(value) {
 export function agyAuthDirectory(stateRoot = path.join(os.homedir(), ".local/state/agent-vm")) {
   return path.join(stateRoot, "agy-auth");
 }
-const AGY_AUTH_SKIP_DIRS = new Set(["brain", "conversations", "logs"]);
+const AGY_AUTH_SKIP_DIRS = new Set(["brain", "cache", "conversations", "logs"]);
 const isAgyAuthFile = name =>
   name !== "settings.json" && name !== ".DS_Store" && !name.endsWith(".log");
 // True only when dir is a real directory holding at least one credential-like

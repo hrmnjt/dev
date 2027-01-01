@@ -723,6 +723,11 @@ test("agy work sessions require agy-auth, mount it read-only, serve trustedWorks
   await assert.rejects(createSession({ agent: "agy", cwd }, f.deps), /must not be a symlink/);
   assert.equal(f.specs.length, 0);
   fs.unlinkSync(authDir);
+  const authOnboarding = path.join(authDir, ".gemini/antigravity-cli/cache/onboarding.json");
+  fs.mkdirSync(path.dirname(authOnboarding), { recursive: true });
+  fs.writeFileSync(authOnboarding, '{"onboardingComplete":false}');
+  await assert.rejects(createSession({ agent: "agy", cwd }, f.deps), /agy login/);
+  assert.equal(f.specs.length, 0);
   const tokenFile = path.join(authDir, ".gemini/antigravity-cli/antigravity-oauth-token");
   fs.mkdirSync(path.dirname(tokenFile), { recursive: true });
   fs.writeFileSync(tokenFile, "fixture-token");
@@ -742,7 +747,29 @@ test("agy work sessions require agy-auth, mount it read-only, serve trustedWorks
   assert.deepEqual(agySettings.trustedWorkspaces, [session.project.workspace]);
   assert.equal(agySettings.toolPermission, "always-proceed");
   assert.equal(agySettings.enableTerminalSandbox, false);
+  const onboarding = path.join(session.state, ".gemini/antigravity-cli/cache/onboarding.json");
+  assert.deepEqual(JSON.parse(fs.readFileSync(onboarding, "utf8")), {
+    consumerOnboardingComplete: true,
+    enterpriseOnboardingComplete: true,
+    onboardingComplete: true,
+  });
   await session.close();
+  fs.writeFileSync(onboarding, '{"custom":true}');
+  await (await createSession({ agent: "agy", cwd }, f.deps)).close();
+  assert.equal(
+    fs.readFileSync(onboarding, "utf8"),
+    '{"custom":true}',
+    "agy's own onboarding state is never overwritten",
+  );
+  // The guest can replace any directory along the path; the host must not follow it.
+  for (const relative of [".gemini/antigravity-cli/cache", ".gemini/antigravity-cli", ".gemini"]) {
+    const dir = path.join(session.state, relative);
+    fs.rmSync(dir, { recursive: true });
+    fs.symlinkSync(f.root, dir);
+    await assert.rejects(createSession({ agent: "agy", cwd }, f.deps), /must not be a symlink/);
+    assert.equal(fs.existsSync(path.join(f.root, "onboarding.json")), false, relative);
+    fs.unlinkSync(dir);
+  }
 });
 
 test("agy auth-only sessions mount only agy-auth without workspace, credentials or clipboard", async t => {
@@ -774,7 +801,7 @@ test("seedAuth copies only credential files, keeps newer target tokens and ignor
   const f = mock(t);
   const source = path.join(f.root, "src");
   const target = path.join(f.root, "dst");
-  fs.mkdirSync(path.join(source, ".gemini/antigravity-cli"), { recursive: true });
+  fs.mkdirSync(path.join(source, ".gemini/antigravity-cli/cache"), { recursive: true });
   fs.mkdirSync(path.join(source, ".gemini/brain"), { recursive: true });
   fs.mkdirSync(path.join(source, ".gemini/conversations"), { recursive: true });
   fs.mkdirSync(path.join(source, ".gemini/logs"), { recursive: true });
@@ -784,6 +811,11 @@ test("seedAuth copies only credential files, keeps newer target tokens and ignor
   fs.writeFileSync(srcFresh, "source-fresh");
   fs.writeFileSync(path.join(source, ".gemini/antigravity-cli/settings.json"), "{}");
   fs.writeFileSync(path.join(source, ".gemini/antigravity-cli/cli.log"), "log");
+  fs.writeFileSync(
+    path.join(source, ".gemini/antigravity-cli/cache/onboarding.json"),
+    '{"onboardingComplete":false}',
+  );
+  fs.writeFileSync(path.join(source, ".gemini/antigravity-cli/cache/existing.json"), "from-src");
   fs.writeFileSync(path.join(source, ".gemini/brain/note.md"), "skip");
   fs.writeFileSync(path.join(source, ".gemini/conversations/c.json"), "skip");
   fs.writeFileSync(path.join(source, ".gemini/logs/l.txt"), "skip");
@@ -791,16 +823,21 @@ test("seedAuth copies only credential files, keeps newer target tokens and ignor
   fs.writeFileSync(secret, "secret");
   fs.symlinkSync(secret, path.join(source, ".gemini/symlink-token"));
   const dstToken = path.join(target, ".gemini/antigravity-cli/antigravity-oauth-token");
+  const dstCache = path.join(target, ".gemini/antigravity-cli/cache/existing.json");
   fs.mkdirSync(path.dirname(dstToken), { recursive: true });
+  fs.mkdirSync(path.dirname(dstCache), { recursive: true });
   fs.writeFileSync(dstToken, "refreshed-in-project");
+  fs.writeFileSync(dstCache, "kept");
   const now = new Date();
   fs.utimesSync(srcToken, now, new Date(now.getTime() - 60_000));
   fs.utimesSync(dstToken, now, now);
+  fs.utimesSync(dstCache, now, new Date(now.getTime() - 60_000));
   const dstLink = path.join(target, ".gemini/oauth_link");
   fs.writeFileSync(path.join(source, ".gemini/oauth_link"), "from-src");
   fs.symlinkSync(secret, dstLink);
   seedAuth(source, target);
   assert.equal(fs.readFileSync(dstToken, "utf8"), "refreshed-in-project");
+  assert.equal(fs.readFileSync(dstCache, "utf8"), "kept");
   assert.equal(
     fs.readFileSync(path.join(target, ".gemini/oauth_creds.json"), "utf8"),
     "source-fresh",
@@ -810,6 +847,7 @@ test("seedAuth copies only credential files, keeps newer target tokens and ignor
   for (const skipped of [
     ".gemini/antigravity-cli/settings.json",
     ".gemini/antigravity-cli/cli.log",
+    ".gemini/antigravity-cli/cache/onboarding.json",
     ".gemini/brain/note.md",
     ".gemini/conversations/c.json",
     ".gemini/logs/l.txt",

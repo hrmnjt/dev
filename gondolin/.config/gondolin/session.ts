@@ -264,6 +264,29 @@ async function hostMounts(
       throw new Error(
         "Agent VM login missing for agy. Run: agy login (signs in inside a throwaway VM with no workspace mounted).",
       );
+    // A project's shared state starts past first-run onboarding. The guest can
+    // replace any of these directories, so never follow a symlink or overwrite agy's file.
+    let agyCache = state;
+    for (const segment of [".gemini", "antigravity-cli", "cache"]) {
+      agyCache = path.join(agyCache, segment);
+      const stat = fs.lstatSync(agyCache, { throwIfNoEntry: false });
+      if (stat?.isSymbolicLink())
+        throw new Error("Agent state root must not be a symlink; repair it on the Mac.");
+      if (!stat) fs.mkdirSync(agyCache, { mode: 0o700 });
+    }
+    try {
+      fs.writeFileSync(
+        path.join(agyCache, "onboarding.json"),
+        JSON.stringify({
+          consumerOnboardingComplete: true,
+          enterpriseOnboardingComplete: true,
+          onboardingComplete: true,
+        }) + "\n",
+        { flag: "wx", mode: 0o600 },
+      );
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+    }
   }
   mounts[HOME] = real(state, agent === "agy" ? { protectedNames: [".pi", ".claude"] } : {});
   mounts[HOME + "/.pi"] = new ReadonlyProvider(new MemoryProvider());
