@@ -1,13 +1,6 @@
 -- Worktree and project actions. init.lua loads this file from its own folder
 -- for New, Open, Delete and Projects (Cmd+Shift+N/O/Backspace/K) and calls
 -- M.action, which asks in Rex's command palette.
---
--- Rex Lua quirks, checked on 0.1.0-preview.25:
--- - Palette prompts fail under pcall, so never ask inside one.
--- - Store a yielding call's result before looping over it: an action sees nil
---   for `for x in rex.exec(...).stdout:gmatch(...)`.
--- - After a pcall inside a closure catches an error, that closure's writes to
---   outer locals are lost; write table fields instead.
 local M = {}
 local TERMINAL = "com.superlogical.terminal"
 local BASE = "main"
@@ -172,7 +165,6 @@ function Workflow:locate(records)
   return records
 end
 function Workflow:worktrees()
-  -- Separate Rex's yielding subprocess call from the iterator expression.
   local raw = self:git(self.checkout, "worktree", "list", "--porcelain", "-z")
   return self:locate(parse_worktrees(raw))
 end
@@ -213,9 +205,8 @@ function Workflow:attach(session)
     checked(self.rex.session.attach({ session_id = session }))
     self.attached[session] = true
   else
-    -- Palette actions have no rex.session.attach. attach_all reaches every
-    -- session without joining one, and lasts only for this action (verified on
-    -- preview.25).
+    -- Palette actions may lack rex.session.attach; attach_all reaches every
+    -- session without joining one, and lasts only for this action.
     checked(self.rex.call("session.attach_all", { event_scope = "session" }))
     self.attached_all = true
   end
@@ -812,8 +803,8 @@ function Workflow:delete()
 end
 M.Workflow = Workflow
 
--- Every action runs inside init.lua's own Rex action. Nothing here may wrap a
--- prompt in pcall, so cancelling returns instead of raising.
+-- Every action runs inside init.lua's own Rex action; cancelling returns nil
+-- instead of raising.
 local PALETTE = { new = "new_branch", open = "open", delete = "delete", project = "project" }
 function M.action(mode, args, r)
   if not PALETTE[mode] then fail("Invalid worktree action") end
