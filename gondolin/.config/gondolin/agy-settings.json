@@ -4,7 +4,6 @@
   "artifactReviewPolicy": "always-proceed",
   "enableTerminalSandbox": false,
   "allowNonWorkspaceAccess": true,
-  "colorScheme": "terminal",
   "usageIndicators": ["context", "quota", "reset"],
   "sharedServer": "off",
   "showTips": false,
