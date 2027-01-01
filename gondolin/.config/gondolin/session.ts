@@ -368,15 +368,15 @@ async function hostMounts(
   }
   for (const name of fs.readdirSync(path.join(source, "themes")).filter(f => f.endsWith(".json")))
     await put("/claude/themes/" + name, fs.readFileSync(path.join(source, "themes", name)));
-  // agy follows `just theme` too. The tracked settings name its `terminal`
-  // scheme, the terminal's own palette. Nord is a custom scheme, and --settings
-  // refuses a custom scheme's name: the override is left out, and boot.ts
-  // selects the served scheme in agy's saved settings instead.
+  // agy follows `just theme` using custom schemes from agy-themes/ for both
+  // gruvbox and nord. --settings refuses custom scheme names, so boot.ts
+  // selects the active scheme in agy's saved settings on every launch.
   const agySettings = readJson(path.join(CONFIG_DIR, "agy-settings.json"));
   agySettings.trustedWorkspaces = [project.workspace];
-  if (theme === "nord") delete agySettings.colorScheme;
   await put("/agy/settings.json", JSON.stringify(agySettings, null, 2) + "\n");
-  await put("/agy/themes/nord.json", fs.readFileSync(path.join(CONFIG_DIR, "agy-nord.json")));
+  const agyThemes = path.join(CONFIG_DIR, "agy-themes");
+  for (const name of fs.readdirSync(agyThemes).filter(f => f.endsWith(".json")))
+    await put("/agy/themes/" + name, fs.readFileSync(path.join(agyThemes, name)));
   mounts["/etc/agent-config"] = new ReadonlyProvider(memory);
   if (outputDirectory)
     mounts["/pi-output"] = new ReadonlyProvider(new RealFSProvider(outputDirectory));
@@ -461,8 +461,10 @@ async function bootGuest(
         home: HOME,
         workspace: project.workspace,
         mounts: Object.keys(mounts).sort((a, b) => a.length - b.length),
-        // The `name` in agy-nord.json.
-        ...(agent === "agy" && theme === "nord" && { colorScheme: "nord" }),
+        // The `name` in agy-themes/<scheme>.json.
+        ...(agent === "agy" && {
+          colorScheme: theme === "nord" ? "nord" : "gruvbox-dark-hard",
+        }),
       },
     }),
     ...(!project &&

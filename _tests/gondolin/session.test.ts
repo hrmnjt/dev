@@ -897,6 +897,7 @@ test("agy work sessions require agy-auth, mount it read-only, serve trustedWorks
   const agySettings = JSON.parse(Buffer.from(await handle.readFile()).toString("utf8"));
   await handle.close();
   assert.equal(agySettings.$schema, undefined);
+  assert.equal(agySettings.colorScheme, undefined);
   assert.deepEqual(agySettings.trustedWorkspaces, [session.project.workspace]);
   assert.equal(agySettings.toolPermission, "always-proceed");
   assert.equal(agySettings.enableTerminalSandbox, false);

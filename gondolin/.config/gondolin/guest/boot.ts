@@ -20,7 +20,7 @@ type Plan = {
     home: string;
     workspace: string;
     mounts: string[];
-    // For agy, when `just theme` selects a custom colour scheme: its name.
+    // For agy, the custom colour scheme name selected by `just theme`.
     colorScheme?: string;
   };
   auth?: { hostname: string; home: string; mounts: string[] };
