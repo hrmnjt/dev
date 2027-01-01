@@ -369,6 +369,22 @@ test("top-level vfsGuard routes guest paths across mounts, enforces protection a
     /worktree pointer is read-only/,
   );
   assert.equal(fs.readFileSync(pointer, "utf8"), `gitdir: ${gitCommon}/worktrees/linked\n`);
+  // Non-following ops allow guest-absolute symlinks (e.g. boot.ts links into /etc/agent-config)
+  // while following ops still block escapes and symlinked protected parents stay read-only.
+  const guestLink = path.posix.join(guestHome, "claude-state/CLAUDE.md");
+  const guestLinkMoved = path.posix.join(guestHome, "claude-state/CLAUDE.moved.md");
+  await vfs.mkdir(path.posix.join(guestHome, "claude-state"));
+  await vfs.symlink("/etc/agent-config/claude/CLAUDE.md", guestLink);
+  assert.equal((await vfs.lstat(guestLink)).isSymbolicLink(), true);
+  assert.equal(await vfs.readlink(guestLink), "/etc/agent-config/claude/CLAUDE.md");
+  await vfs.rename(guestLink, guestLinkMoved);
+  await vfs.unlink(guestLinkMoved);
+  await assert.rejects(vfs.stat(path.posix.join(project, "outside-link")), /Mount escape/);
+  await assert.rejects(vfs.unlink(path.posix.join(project, "alias/policy")), /read-only/);
+  await assert.rejects(
+    vfs.symlink("/tmp/x", path.posix.join(project, "alias/new-link")),
+    /read-only/,
+  );
 });
 
 test("secrets are host-scoped, including Basic auth and redirected real credentials", async () => {

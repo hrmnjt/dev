@@ -268,6 +268,7 @@ const mutating = new Set([
   "writeFile",
 ]);
 const destructive = new Set(["rename", "rmdir", "unlink"]);
+const noFollow = new Set(["lstat", "unlink", "rmdir", "rename", "symlink", "readlink"]);
 export type GuardMount = {
   mountPath: string;
   root: string;
@@ -367,7 +368,11 @@ export function vfsGuard(mounts: GuardMount[]) {
         (typeof flags === "number"
           ? (flags & 3) !== 0 || (flags & 0x640) !== 0
           : /[wa+]/.test(flags ?? "")));
-    for (const input of [file, oldPath, newPath].filter(value => value !== undefined)) {
+    const targets: [unknown, boolean][] = [];
+    if (file !== undefined) targets.push([file, !noFollow.has(op)]);
+    if (oldPath !== undefined) targets.push([oldPath, op === "link"]);
+    if (newPath !== undefined) targets.push([newPath, false]);
+    for (const [input, follow] of targets) {
       if (typeof input !== "string" || input.includes("\0")) throw denied("Mount escape denied");
       const guestPath = path.posix.resolve("/", input);
       const mount = entries.find(entry => inside(entry.mountPath, guestPath));
@@ -383,9 +388,13 @@ export function vfsGuard(mounts: GuardMount[]) {
             ? guestPath
             : guestPath.slice(mount.mountPath.length);
       const absolute = path.resolve(mount.root, "." + relative);
-      const real = resolved(absolute);
-      if (!inside(mount.root, absolute) || !inside(mount.root, real))
-        throw denied("Mount escape denied");
+      if (!inside(mount.root, absolute)) throw denied("Mount escape denied");
+      const real = follow
+        ? resolved(absolute)
+        : absolute === mount.root
+          ? mount.root
+          : path.join(resolved(path.dirname(absolute)), path.basename(absolute));
+      if (!inside(mount.root, real)) throw denied("Mount escape denied");
       // Let reads on hidden paths reach the native ShadowProvider/hide layer
       // so they return ENOENT and stay omitted from readdir.
       if (!writing) continue;
