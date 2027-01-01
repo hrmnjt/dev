@@ -169,17 +169,27 @@ well as on the Mac. The doctor is for the Mac only and boots no VM; see
 
 #### Changing the main-branch rules
 
-`main` takes changes only through pull requests that pass both checks. The
-rules are `.github/rulesets/main.json`. GitHub does not read that file: after a
-change to it merges, apply it from the Mac, which agent VMs cannot do:
+`main` requires up-to-date pull requests that pass `check (ubuntu-24.04)`
+(with `macos-latest` non-blocking), merged by rebase with linear history. Force
+pushes and deletion are blocked, and nobody is exempt. Under Settings → General
+→ Pull Requests, rebase merging is used, with **Always suggest updating pull
+request branches**, **Allow auto-merge**, and **Automatically delete head
+branches** turned on.
+
+The rules are `.github/rulesets/main.json`. GitHub does not read that file: after
+a change to it merges, apply it from the Mac, which agent VMs cannot do:
 
 ```bash
 id=$(gh api repos/hrmnjt/dev/rulesets --jq '.[] | select(.name == "no-direct-push-to-main").id')
 gh api --method PUT "repos/hrmnjt/dev/rulesets/$id" --input .github/rulesets/main.json
+gh api --method PATCH repos/hrmnjt/dev \
+  -F allow_rebase_merge=true \
+  -F allow_merge_commit=false \
+  -F allow_squash_merge=false \
+  -F allow_update_branch=true \
+  -F allow_auto_merge=true \
+  -F delete_branch_on_merge=true
 ```
-
-The bypass list lets a repository admin merge a pull request past a check that
-is stuck: tick "bypass rules" in the pull request's merge box.
 
 #### Managing macOS defaults
 
