@@ -17,14 +17,14 @@ programs**. Rex's CLI and API call tabs "windows"; they are not macOS windows.
 | **Cmd+Shift+N** | New: type a branch name and get its worktree as a focused tab. |
 | **Cmd+Shift+O** | Open: pick a worktree, or a local branch without one. |
 | **Cmd+Shift+Backspace** | Delete: after confirming, close this worktree's tab and remove its checkout. The branch stays. |
-| **Cmd+K** | Switch between Rex sessions. |
-| **Cmd+Shift+P** | Command palette, with the same actions under **Worktrees**. |
+| **Cmd+Shift+V** | Preview: pick a running Gondolin VM to turn its loopback preview port on, off, switch or open. |
+| **Cmd+K** | Switch between Rex sessions (`j`/`k` navigates switcher, palette and activity). |
+| **Cmd+Shift+P** | Command palette, with the same actions under **Worktrees** and **Agent VMs**. |
 | **Shift+Cmd+T** | Undo Close: for about a minute, reopen the pane or tab you closed. |
 
 Every Ctrl key still reaches the shell, Neovim and Pi. In a prompt, type to
-filter or edit, Return to choose, Esc to cancel; an unanswered prompt does
-nothing after five minutes. Prompts show in every connected Rex app and the
-first answer wins.
+filter or edit, Return to choose, Esc to cancel (five-minute timeout); the first
+answer wins across connected apps.
 
 - **Worktrees** are siblings of the primary checkout: branch `feat/rex/example`
   in `dev` gets directory `dev-feat-rex-example` and a tab of that name in
@@ -46,19 +46,17 @@ first answer wins.
   path is used once and never saved. Outside a Git checkout, New and Open ask
   for the project first.
 - **Appearance:** run **Apply Appearance Preferences** from the palette, and
-  again after `just theme` ([Themes](../THEMES.md)). It sets dark mode, the
-  selected theme, the font, copy on selection and the rest of `appearance`.
+  again after `just theme` ([Themes](../THEMES.md)). It sets dark mode, theme,
+  font, copy on selection, automatic close confirmation and the rest of `appearance`.
 - **Status:** Pi and Claude report working, waiting, done and error to Rex by
   themselves. Allow notifications for Rex in macOS. If Pi's are missing, run it
   outside tmux and check that `PI_PROGRAM_STATUS` is not `0`.
 
-After a Rex server restart, Session Restore brings back every session, tab and
-pane. A program comes back only if it reported how to resume and a rule in
-`init.lua` trusts it: Pi, and Claude Code on the Mac once `rex skill setup`
-has installed its hook, both only under `~/code`. Claude in a VM cannot report,
-so its pane returns as a shell: run `claude -c` there. `rex config check` lists
-the rules; `rex block call -b "$REX_BLOCK" program_resume_records` in a pane
-says why its program did not resume.
+After a Rex server restart, Session Restore brings back sessions, tabs and
+panes. A program resumes only if it reported how and an `init.lua` rule trusts
+it: Pi, and Mac Claude Code with `rex skill setup`, both under `~/code`. VM
+Claude returns as a shell: run `claude -c` there. `rex config check` lists the
+rules; `rex block call -b "$REX_BLOCK" program_resume_records` explains misses.
 
 ## Boundaries
 

@@ -6,6 +6,10 @@ test transcripts and intermediate fixes live in `git log`; entries through
 
 ## 202701
 
+- 20270101: In Rex, **Cmd+Shift+V** toggles, switches or opens a running
+  Gondolin VM's preview port; `j`/`k` navigates switcher, palette and activity
+  lists; and **Apply Appearance Preferences** turns on automatic close
+  confirmation.
 - 20270101: `main` requires up-to-date rebase-only pull requests with linear
   history, `check (ubuntu-24.04)` passing, and no admin bypass; the repo
   settings enable branch update suggestions, auto-merge, and automatic branch
