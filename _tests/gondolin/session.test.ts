@@ -25,8 +25,9 @@ import {
   runPreview,
 } from "../../gondolin/.config/gondolin/preview.ts";
 import { loadGondolin } from "../../gondolin/.config/gondolin/sdk.ts";
-import { gondolinSdk, GONDOLIN_DEPS } from "./fixtures/sdk.ts";
+import { gondolinInternals, gondolinSdk, GONDOLIN_DEPS } from "./fixtures/sdk.ts";
 const sdk = await gondolinSdk();
+const { NativeVfs } = await gondolinInternals();
 // The Mac home must never be mounted. A fixture home keeps that check meaningful
 // inside the agent VM, where the real home is the guest's own /home/agent.
 process.env.HOME = fs.mkdtempSync(path.join(os.tmpdir(), "agent-vm-home-"));
@@ -323,28 +324,157 @@ test("Claude's served settings follow `just theme` at launch; the tracked file s
   );
 });
 
-test("guest clock follows the Mac from boot and, for Claude, through Mac sleep", async t => {
+test("guest clock follows the Mac from boot and syncs for all agents only on sleep jumps", async t => {
   t.mock.timers.enable({ apis: ["setInterval"] });
   const syncs = f => f.calls.filter(c => c.command?.[0] === "/bin/date");
   const settle = () => new Promise(resolve => setImmediate(resolve));
-  for (const agent of ["claude", "pi"]) {
+  for (const agent of ["claude", "pi", "agy"]) {
     const f = mock(t);
+    if (agent === "agy") {
+      const token = path.join(
+        f.deps.stateRoot,
+        "agy-auth/.gemini/antigravity-cli/antigravity-oauth-token",
+      );
+      fs.mkdirSync(path.dirname(token), { recursive: true });
+      fs.writeFileSync(token, "fixture-token");
+    }
+    let wall = 1_700_000_000_000;
+    let mono = 10_000;
+    f.deps.clock = { now: () => wall, monotonic: () => mono };
     const session = await createSession({ agent, cwd: path.join(f.root, "workspace") }, f.deps);
     const [boot] = syncs(f);
     assert.equal(f.calls.indexOf(boot), 0, "the clock is set before any other guest command");
     assert.deepEqual(boot.command.slice(0, 3), ["/bin/date", "-u", "-s"]);
     assert.equal(boot.opts?.env, undefined);
-    assert.ok(Math.abs(Number(boot.command[3].slice(1)) - Date.now() / 1000) < 5);
-    t.mock.timers.tick(30_000);
+    assert.equal(boot.command[3], "@" + (wall / 1000).toFixed(3));
+    // Normal wall and monotonic progression does not fork /bin/date.
+    for (let i = 0; i < 3; i++) {
+      wall += 15_000;
+      mono += 15_000;
+      t.mock.timers.tick(15_000);
+      await settle();
+    }
+    assert.equal(syncs(f).length, 1, `${agent}: no sync when awake`);
+    // Wall clock jumping >5 s ahead of monotonic triggers exactly one sync.
+    wall += 315_000;
+    mono += 15_000;
+    t.mock.timers.tick(15_000);
     await settle();
-    // Pi's idle VM is paused and re-synced by Gondolin; polling would keep waking it.
-    const expected = agent === "pi" ? 1 : 2;
-    assert.equal(syncs(f).length, expected, agent);
+    assert.equal(syncs(f).length, 2, `${agent}: sync on forward jump`);
+    assert.equal(syncs(f)[1].command[3], "@" + (wall / 1000).toFixed(3));
+    // Subsequent normal ticks stay quiet.
+    wall += 15_000;
+    mono += 15_000;
+    t.mock.timers.tick(15_000);
+    await settle();
+    assert.equal(syncs(f).length, 2, `${agent}: no repeat sync after jump`);
+    // A backwards wall jump >5 s also triggers one sync.
+    wall -= 10_000;
+    mono += 15_000;
+    t.mock.timers.tick(15_000);
+    await settle();
+    assert.equal(syncs(f).length, 3, `${agent}: sync on backward jump`);
     await session.close();
+    wall += 600_000;
+    mono += 15_000;
     t.mock.timers.tick(60_000);
     await settle();
-    assert.equal(syncs(f).length, expected, "no sync after close");
+    assert.equal(syncs(f).length, 3, `${agent}: no sync after close`);
   }
+});
+
+test("project and auth-only mounts translate onto Gondolin's native daemon path with top-level hooks", async t => {
+  const f = mock(t);
+  const primary = path.join(f.root, "workspace");
+  const linked = path.join(f.root, "linked");
+  const output = path.join(f.root, "outputs");
+  const docs = path.join(f.root, "docs");
+  execFileSync("git", ["-C", primary, "config", "user.name", "Fixture"]);
+  execFileSync("git", ["-C", primary, "config", "user.email", "fixture@example.invalid"]);
+  execFileSync("git", ["-C", primary, "commit", "--allow-empty", "-qm", "init"]);
+  execFileSync("git", ["-C", primary, "worktree", "add", "-qb", "linked", linked]);
+  fs.mkdirSync(path.join(linked, "_models"));
+  fs.mkdirSync(output);
+  fs.mkdirSync(docs);
+  // Folded-stow auth file residing inside the selected workspace.
+  const foldedAuth = path.join(linked, "pi/.pi/agent/auth.json");
+  fs.mkdirSync(path.dirname(foldedAuth), { recursive: true });
+  fs.writeFileSync(foldedAuth, '{"token":"fixture"}');
+  const hostPiDir = path.join(process.env.HOME, ".pi");
+  fs.mkdirSync(hostPiDir, { recursive: true });
+  fs.symlinkSync(path.join(linked, "pi/.pi/agent"), path.join(hostPiDir, "agent"));
+  t.after(() => fs.rmSync(hostPiDir, { recursive: true, force: true }));
+  const nativeConfig = spec =>
+    new NativeVfs({
+      mounts: spec.vfs.mounts,
+      hooks: spec.vfs.hooks,
+      fuseMount: spec.vfs.fuseMount,
+      fuseBinds: Object.keys(spec.vfs.mounts),
+    }).config;
+  const mountByPath = config => Object.fromEntries(config.mounts.map(m => [m.path, m]));
+  // Pi linked worktree with separate gitCommon, outputDirectory, resources and hidden files.
+  const piSession = await createSession(
+    { agent: "pi", cwd: linked, outputDirectory: output, resources: { "/pi/docs": docs } },
+    f.deps,
+  );
+  const piConfig = nativeConfig(f.specs[0]);
+  assert.deepEqual(piConfig.hooks, { before: true, events: false });
+  const piMounts = mountByPath(piConfig);
+  assert.equal(piMounts[piSession.project.workspace].kind, "host");
+  const hideLayer = piMounts[piSession.project.workspace].layers.find(l => l.kind === "hide");
+  assert.ok(hideLayer, "workspace host mount has native hide layer");
+  assert.equal(hideLayer.write_mode, "deny");
+  assert.equal(hideLayer.deny_symlink_bypass, true);
+  assert.deepEqual(hideLayer.paths.toSorted(), ["/_models", "/pi/.pi/agent/auth.json"]);
+  assert.equal(piMounts[piSession.project.common].kind, "host");
+  assert.equal(piMounts["/home/agent"].kind, "host");
+  for (const emptyRo of ["/home/agent/.pi", "/home/agent/.claude", "/home/agent/.gemini"]) {
+    assert.equal(piMounts[emptyRo].kind, "memory", emptyRo);
+    assert.deepEqual(piMounts[emptyRo].layers, [{ kind: "readonly" }], emptyRo);
+  }
+  for (const hostRo of ["/pi-output", "/pi/docs"]) {
+    assert.equal(piMounts[hostRo].kind, "host", hostRo);
+    assert.deepEqual(piMounts[hostRo].layers, [{ kind: "readonly" }], hostRo);
+  }
+  assert.deepEqual(
+    piConfig.mounts.filter(m => m.kind === "object").map(m => m.path),
+    ["/etc/agent-config"],
+  );
+  await piSession.close();
+  // agy project session mounts /etc/agent-auth read-only on the native host tier.
+  const authToken = path.join(
+    f.deps.stateRoot,
+    "agy-auth/.gemini/antigravity-cli/antigravity-oauth-token",
+  );
+  fs.mkdirSync(path.dirname(authToken), { recursive: true });
+  fs.writeFileSync(authToken, "fixture-token");
+  const agySession = await createSession({ agent: "agy", cwd: linked }, f.deps);
+  const agyConfig = nativeConfig(f.specs[1]);
+  assert.deepEqual(agyConfig.hooks, { before: true, events: false });
+  const agyMounts = mountByPath(agyConfig);
+  assert.equal(agyMounts["/etc/agent-auth"].kind, "host");
+  assert.deepEqual(agyMounts["/etc/agent-auth"].layers, [{ kind: "readonly" }]);
+  assert.equal(agyMounts["/home/agent/.gemini"], undefined);
+  assert.deepEqual(
+    agyConfig.mounts.filter(m => m.kind === "object").map(m => m.path),
+    ["/etc/agent-config"],
+  );
+  await agySession.close();
+  // agy auth-only session keeps mounts native with top-level before-hook.
+  const authSession = await createSession({ agent: "agy", authOnly: true }, f.deps);
+  const authConfig = nativeConfig(f.specs[2]);
+  assert.deepEqual(authConfig.hooks, { before: true, events: false });
+  const authMounts = mountByPath(authConfig);
+  assert.equal(authMounts["/home/agent"].kind, "host");
+  for (const emptyRo of ["/home/agent/.pi", "/home/agent/.claude"]) {
+    assert.equal(authMounts[emptyRo].kind, "memory", emptyRo);
+    assert.deepEqual(authMounts[emptyRo].layers, [{ kind: "readonly" }], emptyRo);
+  }
+  assert.deepEqual(
+    authConfig.mounts.filter(m => m.kind === "object"),
+    [],
+  );
+  await authSession.close();
 });
 
 test("guest local time follows config.json's timezone from boot, without a rebuild", async t => {

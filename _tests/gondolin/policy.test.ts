@@ -8,7 +8,8 @@ import {
   projectInfo,
   globalGitConfig,
   guestEnv,
-  providerGuard,
+  vfsGuard,
+  relativeHiddenPaths,
   agentCommand,
   parsePreview,
   themeFile,
@@ -18,8 +19,9 @@ import {
   secretDefinitions,
   credentialStatus,
 } from "../../gondolin/.config/gondolin/credentials.ts";
-import { gondolinSdk } from "./fixtures/sdk.ts";
-const { createHttpHooks, RealFSProvider, SandboxVfsProvider } = await gondolinSdk();
+import { gondolinInternals, gondolinSdk } from "./fixtures/sdk.ts";
+const { createHttpHooks, MemoryProvider, SandboxVfsProvider, nativeMounts } = await gondolinSdk();
+const { MountRouterProvider } = await gondolinInternals();
 
 function fixture(t) {
   // macOS TMPDIR (/var/folders) is a symlink; the policy compares canonical paths.
@@ -204,15 +206,27 @@ test("guest credential helper survives Git config parsing and returns the placeh
   assert.match(output, /^password=github_pat_fixture-placeholder$/m);
 });
 
-test("real Gondolin provider rejects config/hook mutations, symlink and hardlink aliases and protected ancestor moves", async t => {
+test("top-level vfsGuard routes guest paths across mounts, enforces protection and pairs with native hide", async t => {
   const root = fixture(t);
+  const project = path.join(root, "project");
+  const primary = path.join(root, "primary");
+  const gitCommon = path.join(primary, ".git");
+  const home = path.join(root, "home");
+  const guestHome = "/home/agent";
   for (const dir of [
     "project/.pi",
     "project/.claude",
     "project/.gemini",
     "project/.git/hooks",
+    "project/nested/sub/.pi",
+    "project/a/b/.claude",
+    "project/x/.gemini",
     "project/sub",
     "project/_models",
+    "primary/.git/hooks",
+    "home/.pi",
+    "home/.claude",
+    "home/.gemini",
   ])
     fs.mkdirSync(path.join(root, dir), { recursive: true });
   for (const file of [
@@ -221,62 +235,140 @@ test("real Gondolin provider rejects config/hook mutations, symlink and hardlink
     "project/.gemini/config.json",
     "project/.git/hooks/pre-commit",
     "project/.git/config",
+    "project/nested/sub/.pi/file",
+    "project/a/b/.claude/settings.json",
+    "project/x/.gemini/config.json",
     "project/_models/model",
     "project/normal",
+    "primary/.git/hooks/pre-commit",
+    "primary/.git/config",
+    "home/.pi/policy",
+    "home/.claude/settings.json",
+    "home/normal",
   ])
     fs.writeFileSync(path.join(root, file), "before");
-  fs.symlinkSync(".pi", path.join(root, "project/alias"));
-  fs.symlinkSync(".gemini", path.join(root, "project/gemini-alias"));
-  fs.linkSync(path.join(root, "project/.pi/policy"), path.join(root, "project/hardlink"));
-  const project = path.join(root, "project");
-  const provider = new SandboxVfsProvider(new RealFSProvider(project), {
-    before: providerGuard(project, {
-      hidden: [path.join(project, "_models")],
-      gitCommon: path.join(project, ".git"),
-    }),
+  fs.symlinkSync(".pi", path.join(project, "alias"));
+  fs.symlinkSync(".gemini", path.join(project, "gemini-alias"));
+  fs.symlinkSync(path.join(project, "_models/new"), path.join(project, "hidden-alias"));
+  fs.symlinkSync("model", path.join(project, "_models/link"));
+  fs.symlinkSync(path.join(root, "outside"), path.join(project, "outside-link"));
+  fs.writeFileSync(path.join(root, "outside"), "secret");
+  fs.symlinkSync(path.join(gitCommon, "config"), path.join(project, "cross-mount-link"));
+  fs.linkSync(path.join(project, ".pi/policy"), path.join(project, "hardlink"));
+  const hidden = [path.join(project, "_models")];
+  const router = new MountRouterProvider({
+    [project]: nativeMounts.host(project, { hide: relativeHiddenPaths(project, hidden) }),
+    [gitCommon]: nativeMounts.host(gitCommon),
+    [guestHome]: nativeMounts.host(home),
+    "/etc/gondolin": new MemoryProvider(),
   });
+  const guard = vfsGuard([
+    { mountPath: project, root: project, hidden, gitCommon },
+    { mountPath: gitCommon, root: gitCommon, hidden, gitCommon },
+    { mountPath: guestHome, root: home, hidden, gitCommon, protectedNames: [".pi", ".claude"] },
+  ]);
+  const vfs = new SandboxVfsProvider(router, { before: guard });
   const write = async file => {
-    const handle = await provider.open(file, "w");
+    const handle = await vfs.open(file, "w");
     await handle.writeFile("changed");
     await handle.close();
   };
-  await write("/normal");
-  await write("/.git/config");
+  // Non-protected reads/writes across all mounts and unguarded mounts succeed.
+  await write(path.posix.join(project, "normal"));
+  await write(path.posix.join(project, ".git/config"));
+  await write(path.posix.join(gitCommon, "config"));
+  await write(path.posix.join(guestHome, "normal"));
+  await write(path.posix.join(guestHome, ".gemini/state"));
+  await write("/etc/gondolin/listeners");
+  assert.equal(fs.readFileSync(path.join(project, "normal"), "utf8"), "changed");
+  assert.equal(fs.readFileSync(path.join(gitCommon, "config"), "utf8"), "changed");
+  assert.equal(fs.readFileSync(path.join(home, ".gemini/state"), "utf8"), "changed");
+  // Protected names at root and arbitrary depth, hooks, symlink and hard-link aliases.
   for (const p of [
-    "/.pi/policy",
-    "/.claude/settings.json",
-    "/.gemini/config.json",
-    "/.git/hooks/pre-commit",
-    "/alias/policy",
-    "/gemini-alias/config.json",
-    "/hardlink",
+    path.posix.join(project, ".pi/policy"),
+    path.posix.join(project, ".claude/settings.json"),
+    path.posix.join(project, ".gemini/config.json"),
+    path.posix.join(project, "nested/sub/.pi/file"),
+    path.posix.join(project, "a/b/.claude/settings.json"),
+    path.posix.join(project, "x/.gemini/config.json"),
+    path.posix.join(project, ".git/hooks/pre-commit"),
+    path.posix.join(project, "alias/policy"),
+    path.posix.join(project, "gemini-alias/config.json"),
+    path.posix.join(project, "hardlink"),
+    path.posix.join(gitCommon, "hooks/pre-commit"),
+    path.posix.join(guestHome, ".pi/policy"),
+    path.posix.join(guestHome, ".claude/settings.json"),
   ])
-    await assert.rejects(write(p), /read-only|Hard-linked/);
-  await assert.rejects(provider.rename("/.pi", "/moved"), /read-only/);
-  await assert.rejects(provider.rename("/.gemini", "/moved-gemini"), /read-only/);
-  await assert.rejects(provider.rename("/", "/moved"), /protected ancestor/);
-  await assert.rejects(provider.link("/.pi/policy", "/another"), /read-only/);
-  await assert.rejects(provider.open("/_models/model", "r"), /not exposed/);
+    await assert.rejects(write(p), /read-only|Hard-linked/, p);
+  // Ancestor renames/removals, including across mount roots and hidden ancestors.
+  await assert.rejects(
+    vfs.rename(path.posix.join(project, ".pi"), path.posix.join(project, "moved")),
+    /read-only/,
+  );
+  await assert.rejects(
+    vfs.rename(path.posix.join(project, ".gemini"), path.posix.join(project, "moved-gemini")),
+    /read-only/,
+  );
+  await assert.rejects(
+    vfs.rename(path.posix.join(project, "nested"), path.posix.join(project, "moved-nested")),
+    /protected ancestor/,
+  );
+  await assert.rejects(
+    vfs.rename(project, path.posix.join(root, "moved-project")),
+    /protected ancestor/,
+  );
+  await assert.rejects(vfs.rename("/", "/moved-root"), /protected ancestor/);
+  await assert.rejects(
+    vfs.link(path.posix.join(project, ".pi/policy"), path.posix.join(project, "another")),
+    /read-only/,
+  );
+  // Symlink escapes (outside host root and cross-mount) are denied on read and write.
+  for (const escape of [
+    path.posix.join(project, "outside-link"),
+    path.posix.join(project, "cross-mount-link"),
+  ]) {
+    await assert.rejects(vfs.open(escape, "r"), /Mount escape/, escape);
+    await assert.rejects(write(escape), /Mount escape/, escape);
+  }
+  // Hidden paths are omitted from readdir, return ENOENT on read/stat/lstat/readlink/access,
+  // and deny writes including through symlinks to nonexistent hidden files.
+  assert.ok(!(await vfs.readdir(project)).includes("_models"));
+  for (const check of [
+    () => vfs.open(path.posix.join(project, "_models/model"), "r"),
+    () => vfs.stat(path.posix.join(project, "_models/model")),
+    () => vfs.lstat(path.posix.join(project, "_models/model")),
+    () => vfs.readlink(path.posix.join(project, "_models/link")),
+    () => vfs.access(path.posix.join(project, "_models/model")),
+  ])
+    await assert.rejects(
+      check,
+      (error: any) => error.code === "ENOENT" || error.code === "ERRNO_2",
+    );
+  await assert.rejects(write(path.posix.join(project, "hidden-alias")), /not exposed/);
   assert.equal(fs.readFileSync(path.join(project, ".pi/policy"), "utf8"), "before");
   assert.equal(fs.readFileSync(path.join(project, ".gemini/config.json"), "utf8"), "before");
-  // agy's isolated home mount lets .gemini change while keeping .pi/.claude/hooks locked.
-  const agyHome = new SandboxVfsProvider(new RealFSProvider(project), {
-    before: providerGuard(project, {
-      gitCommon: path.join(project, ".git"),
-      protectedNames: [".pi", ".claude"],
-    }),
-  });
-  const agyWrite = await agyHome.open("/.gemini/state", "w");
-  await agyWrite.writeFile("ok");
-  await agyWrite.close();
-  await assert.rejects(agyHome.open("/.pi/policy", "w"), /read-only/);
-  await assert.rejects(agyHome.open("/.claude/settings.json", "w"), /read-only/);
-  await assert.rejects(agyHome.open("/.git/hooks/pre-commit", "w"), /read-only/);
-  const common = new SandboxVfsProvider(new RealFSProvider(path.join(project, ".git")), {
-    before: providerGuard(path.join(project, ".git"), { gitCommon: path.join(project, ".git") }),
-  });
-  await assert.rejects(common.open("/hooks/pre-commit", "w"), /read-only/);
-  assert.equal(fs.readFileSync(path.join(project, ".git/hooks/pre-commit"), "utf8"), "before");
+  assert.equal(fs.readFileSync(path.join(gitCommon, "hooks/pre-commit"), "utf8"), "before");
+  // Linked-worktree .git pointer file is read-only on write, unlink, rename and symlink alias.
+  const linked = path.join(root, "linked");
+  fs.mkdirSync(linked);
+  const pointer = path.join(linked, ".git");
+  fs.writeFileSync(pointer, `gitdir: ${gitCommon}/worktrees/linked\n`);
+  fs.symlinkSync(".git", path.join(linked, "git-pointer-alias"));
+  const linkedVfs = new SandboxVfsProvider(
+    new MountRouterProvider({ [linked]: nativeMounts.host(linked) }),
+    { before: vfsGuard([{ mountPath: linked, root: linked, gitCommon }]) },
+  );
+  await assert.rejects(linkedVfs.open(pointer, "w"), /worktree pointer is read-only/);
+  await assert.rejects(linkedVfs.unlink(pointer), /worktree pointer is read-only/);
+  await assert.rejects(
+    linkedVfs.rename(pointer, path.posix.join(linked, ".git-moved")),
+    /worktree pointer is read-only/,
+  );
+  await assert.rejects(
+    linkedVfs.open(path.posix.join(linked, "git-pointer-alias"), "w"),
+    /worktree pointer is read-only/,
+  );
+  assert.equal(fs.readFileSync(pointer, "utf8"), `gitdir: ${gitCommon}/worktrees/linked\n`);
 });
 
 test("secrets are host-scoped, including Basic auth and redirected real credentials", async () => {

@@ -48,6 +48,8 @@ test("live VM: non-root tools, linked mounts, locked paths, overflow mount, canc
   for (const dir of [".pi", ".claude", ".gemini", "_models"]) fs.mkdirSync(path.join(linked, dir));
   fs.writeFileSync(path.join(linked, ".pi/policy"), "locked");
   fs.writeFileSync(path.join(linked, ".gemini/config.json"), "locked");
+  fs.writeFileSync(path.join(linked, "_models/secret"), "hidden");
+  fs.symlinkSync("secret", path.join(linked, "_models/link"));
   fs.mkdirSync(output);
   fs.writeFileSync(path.join(output, "fixture.log"), "host-owned-output\n");
   let session;
@@ -87,6 +89,17 @@ test("live VM: non-root tools, linked mounts, locked paths, overflow mount, canc
   );
   assert.equal(fs.readFileSync(path.join(linked, "live.txt"), "utf8"), "live");
   assert.equal(git(linked, "config", "fixture.allowed").trim(), "yes");
+  const commit = await bash(
+    'git add live.txt && git -c user.name=Fixture -c user.email=fixture@example.invalid commit -qm "live object mode" && git rev-parse HEAD',
+  );
+  assert.equal(commit.exitCode, 0, commit.output);
+  const sha = commit.output.trim().split("\n").at(-1);
+  const objectPath = path.join(session.project.common, "objects", sha.slice(0, 2), sha.slice(2));
+  assert.equal(
+    fs.statSync(objectPath).mode & 0o777,
+    0o444,
+    "loose Git objects stay 0444 on the host without bindfs --create-with-perms=u+w",
+  );
   assert.notEqual(
     (await bash("git var GIT_AUTHOR_IDENT")).exitCode,
     0,
@@ -154,7 +167,14 @@ test("live VM: non-root tools, linked mounts, locked paths, overflow mount, canc
     "1000",
   );
   assert.equal((await bash("git check-ignore -q editor.swp")).exitCode, 0);
-  assert.notEqual((await bash("cat _models/anything")).exitCode, 0);
+  const listing = await bash("ls -A");
+  assert.equal(listing.exitCode, 0);
+  assert.ok(!listing.output.split("\n").includes("_models"), "_models is omitted from readdir");
+  assert.notEqual((await bash("cat _models/secret")).exitCode, 0);
+  assert.notEqual((await bash("readlink _models/link")).exitCode, 0);
+  assert.notEqual((await bash("test -e _models")).exitCode, 0);
+  assert.notEqual((await bash("printf unsafe > _models/new")).exitCode, 0);
+  assert.equal(fs.existsSync(path.join(linked, "_models/new")), false);
   assert.equal((await bash("cat /pi-output/fixture.log")).output, "host-owned-output\n");
   assert.equal((await bash("/usr/local/bin/agy --version")).exitCode, 0);
   assert.equal(

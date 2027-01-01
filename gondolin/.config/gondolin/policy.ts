@@ -261,37 +261,57 @@ const mutating = new Set([
   "link",
   "symlink",
   "chmod",
+  "chown",
+  "utimes",
   "truncate",
   "write",
   "writeFile",
 ]);
 const destructive = new Set(["rename", "rmdir", "unlink"]);
-// Hook paths are provider-relative, checked before every operation including
-// open/truncate/rename/link. RealFSProvider separately rejects symlink escapes.
-export function providerGuard(
-  root,
-  {
-    readOnly = [],
-    hidden = [],
-    gitCommon = null,
-    protectedNames = [".pi", ".claude", ".gemini"],
-  } = {},
-) {
-  root = fs.realpathSync(root);
-  const protectedSet = new Set(protectedNames);
-  const isProtected = absolute =>
-    absolute.split("/").some(part => protectedSet.has(part)) ||
-    readOnly.some(p => inside(p, absolute)) ||
-    (gitCommon && inside(path.join(gitCommon, "hooks"), absolute)) ||
-    /(^|\/)\.git\/hooks(\/|$)/.test(absolute);
-  const resolved = file => {
-    let current = file,
-      suffix = [];
+export type GuardMount = {
+  mountPath: string;
+  root: string;
+  readOnly?: string[];
+  hidden?: string[];
+  gitCommon?: string | null;
+  protectedNames?: string[];
+};
+function canonicalize(file: string): string {
+  try {
+    return fs.realpathSync(file);
+  } catch {
+    return path.resolve(file);
+  }
+}
+export function relativeHiddenPaths(root: string, hidden: string[]): string[] {
+  const realRoot = fs.realpathSync(root);
+  const paths = [];
+  for (const entry of hidden) {
+    const realEntry = canonicalize(entry);
+    if (inside(realRoot, realEntry) && realEntry !== realRoot) {
+      paths.push("/" + path.relative(realRoot, realEntry).split(path.sep).join("/"));
+    }
+  }
+  return Array.from(new Set(paths));
+}
+// Top-level VFS before-hook receiving full guest paths. Dispatches each path
+// by longest matching guarded mount prefix back to its host root so host mounts
+// stay on Gondolin's native daemon path. RealFSProvider separately rejects symlink escapes.
+export function vfsGuard(mounts: GuardMount[]) {
+  const resolved = (file: string, depth = 0): string => {
+    if (depth > 40) throw denied("Mount escape denied");
+    let current = file;
+    const suffix: string[] = [];
     while (true) {
       try {
         return path.join(fs.realpathSync(current), ...suffix);
       } catch (error) {
         if (error.code !== "ENOENT") throw error;
+        const stat = fs.lstatSync(current, { throwIfNoEntry: false });
+        if (stat?.isSymbolicLink()) {
+          const target = path.resolve(path.dirname(current), fs.readlinkSync(current));
+          return resolved(path.join(target, ...suffix), depth + 1);
+        }
         const parent = path.dirname(current);
         if (parent === current) throw error;
         suffix.unshift(path.basename(current));
@@ -299,52 +319,86 @@ export function providerGuard(
       }
     }
   };
-  const hasProtectedDescendant = file => {
-    if (
-      readOnly.some(p => inside(file, p)) ||
-      (gitCommon && inside(file, path.join(gitCommon, "hooks")))
-    )
-      return true;
-    let stat;
-    try {
-      stat = fs.lstatSync(file);
-    } catch (error) {
-      if (error.code === "ENOENT") return false;
-      throw error;
-    }
-    if (!stat.isDirectory() || stat.isSymbolicLink()) return false;
-    for (const entry of fs.readdirSync(file)) {
-      const child = path.join(file, entry);
-      if (isProtected(child) || hasProtectedDescendant(child)) return true;
-    }
-    return false;
+  const entries = mounts
+    .map(mount => {
+      const mountPath = path.posix.resolve("/", mount.mountPath);
+      const root = fs.realpathSync(mount.root);
+      const readOnly = (mount.readOnly ?? []).map(canonicalize);
+      const hidden = (mount.hidden ?? []).map(canonicalize);
+      const gitCommon = mount.gitCommon ? canonicalize(mount.gitCommon) : null;
+      const protectedSet = new Set(mount.protectedNames ?? [".pi", ".claude", ".gemini"]);
+      const isProtected = absolute =>
+        absolute.split("/").some(part => protectedSet.has(part)) ||
+        readOnly.some(p => inside(p, absolute)) ||
+        (gitCommon && inside(path.join(gitCommon, "hooks"), absolute)) ||
+        /(^|\/)\.git\/hooks(\/|$)/.test(absolute);
+      const hasProtectedDescendant = file => {
+        if (
+          readOnly.some(p => inside(file, p)) ||
+          (gitCommon && inside(file, path.join(gitCommon, "hooks")))
+        )
+          return true;
+        let stat;
+        try {
+          stat = fs.lstatSync(file);
+        } catch (error) {
+          if (error.code === "ENOENT") return false;
+          throw error;
+        }
+        if (!stat.isDirectory() || stat.isSymbolicLink()) return false;
+        for (const entry of fs.readdirSync(file)) {
+          const child = path.join(file, entry);
+          if (isProtected(child) || hasProtectedDescendant(child)) return true;
+        }
+        return false;
+      };
+      return { mountPath, root, hidden, isProtected, hasProtectedDescendant };
+    })
+    .sort((a, b) => b.mountPath.length - a.mountPath.length);
+  const isWorktreePointer = file => {
+    if (path.basename(file) !== ".git") return false;
+    const stat = fs.lstatSync(file, { throwIfNoEntry: false });
+    return Boolean(stat && !stat.isDirectory());
   };
   return ({ op, path: file, oldPath, newPath, flags }) => {
     const writing =
       mutating.has(op) ||
       (op === "open" &&
         (typeof flags === "number"
-          ? (flags & 3) !== 0 || (flags & 0x600) !== 0
+          ? (flags & 3) !== 0 || (flags & 0x640) !== 0
           : /[wa+]/.test(flags ?? "")));
-    for (const input of [file, oldPath, newPath].filter(Boolean)) {
-      const absolute = path.resolve(root, "." + (input.startsWith("/") ? input : "/" + input));
+    for (const input of [file, oldPath, newPath].filter(value => value !== undefined)) {
+      if (typeof input !== "string" || input.includes("\0")) throw denied("Mount escape denied");
+      const guestPath = path.posix.resolve("/", input);
+      const mount = entries.find(entry => inside(entry.mountPath, guestPath));
+      if (!mount) {
+        if (destructive.has(op) && entries.some(entry => inside(guestPath, entry.mountPath)))
+          throw denied("Cannot move/remove a protected ancestor");
+        continue;
+      }
+      const relative =
+        guestPath === mount.mountPath
+          ? "/"
+          : mount.mountPath === "/"
+            ? guestPath
+            : guestPath.slice(mount.mountPath.length);
+      const absolute = path.resolve(mount.root, "." + relative);
       const real = resolved(absolute);
-      if (!inside(root, absolute) || !inside(root, real)) throw denied("Mount escape denied");
-      if (hidden.some(p => inside(p, absolute) || inside(p, real)))
-        throw denied("Path is not exposed to the VM");
+      if (!inside(mount.root, absolute) || !inside(mount.root, real))
+        throw denied("Mount escape denied");
+      // Let reads on hidden paths reach the native ShadowProvider/hide layer
+      // so they return ENOENT and stay omitted from readdir.
       if (!writing) continue;
-      if (isProtected(absolute) || isProtected(real))
+      if (mount.hidden.some(p => inside(p, absolute) || inside(p, real)))
+        throw denied("Path is not exposed to the VM");
+      if (mount.isProtected(absolute) || mount.isProtected(real))
         throw denied("Agent configuration and Git hooks are read-only");
       // Never replace the linked-worktree pointer itself.
-      if (
-        path.basename(absolute) === ".git" &&
-        fs.existsSync(absolute) &&
-        !fs.lstatSync(absolute).isDirectory()
-      )
+      if (isWorktreePointer(absolute) || isWorktreePointer(real))
         throw denied("Git worktree pointer is read-only");
       if (
         destructive.has(op) &&
-        (hasProtectedDescendant(absolute) || hidden.some(p => inside(absolute, p)))
+        (mount.hasProtectedDescendant(absolute) || mount.hidden.some(p => inside(absolute, p)))
       )
         throw denied("Cannot move/remove a protected ancestor");
       if (!["unlink", "rename", "mkdir", "symlink"].includes(op)) {
