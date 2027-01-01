@@ -11,7 +11,9 @@ import {
   quote,
   globalGitConfig,
   guestEnv,
-  providerGuard,
+  vfsGuard,
+  relativeHiddenPaths,
+  type GuardMount,
   selectedTheme,
   setupCommit,
   agyAuthDirectory,
@@ -31,12 +33,13 @@ type Dependencies = {
   keychainValue?: Parameters<typeof secretDefinitions>[1];
   stateRoot?: string;
   themeFile?: string;
+  clock?: { now: () => number; monotonic: () => number };
   startClipboard?: () => Promise<{ route: string; close: () => unknown }>;
 };
 type Abortable = { signal?: AbortSignal };
 
 // The command that sets the guest's clock to the Mac's.
-const setClock = () => ["/bin/date", "-u", "-s", "@" + (Date.now() / 1000).toFixed(3)];
+const setClock = (now = Date.now) => ["/bin/date", "-u", "-s", "@" + (now() / 1000).toFixed(3)];
 
 // Starts one VM for one agent session: checks the image and the options,
 // prepares the host side, boots the guest and returns the session. Whatever
@@ -86,15 +89,20 @@ export async function createSession(options, dependencies: Dependencies = {}) {
   const env: Record<string, string> = { ...guestEnv(secretEnv), TZ: timezone };
   // `just theme`'s selection (THEMES.md), for what is served and what boot sets.
   const theme = selectedTheme(dependencies.themeFile);
+  const clock = dependencies.clock ?? { now: () => Date.now(), monotonic: () => performance.now() };
   let clipboard, vm, control;
   try {
     // setup-token mounts no host path and keeps no state.
     // authOnly mounts only the shared agy-auth directory at HOME.
-    const { mounts, state } = project
+    const {
+      mounts,
+      hooks: vfsHooks,
+      state,
+    } = project
       ? await hostMounts(sdk, { agent, project, resources, outputDirectory, theme }, dependencies)
       : authOnly
         ? authMounts(sdk, dependencies)
-        : { mounts: {}, state: undefined };
+        : { mounts: {}, hooks: undefined, state: undefined };
     if (project && agent !== "pi") {
       clipboard = await (dependencies.startClipboard ?? startClipboard)();
       env.AGENT_CLIPBOARD_URL = `http://clipboard.agent.internal:18765${clipboard.route}`;
@@ -126,7 +134,11 @@ export async function createSession(options, dependencies: Dependencies = {}) {
         : {}),
       // setup-token mounts no host path, but keeps an (empty) VFS: Gondolin injects
       // its read-only TLS interception CA through it, and HTTPS fails without it.
-      vfs: { mounts: project || authOnly ? mounts : {}, fuseMount: "/mnt/agent-host" },
+      vfs: {
+        mounts: project || authOnly ? mounts : {},
+        ...(vfsHooks ? { hooks: vfsHooks } : {}),
+        fuseMount: "/mnt/agent-host",
+      },
     });
     signal?.throwIfAborted();
     await bootGuest(vm, {
@@ -140,6 +152,7 @@ export async function createSession(options, dependencies: Dependencies = {}) {
       signal,
       definitions,
       secretEnv,
+      clock,
     });
     const preview = project ? createPreviewController(vm) : undefined;
     if (project && preview) {
@@ -151,7 +164,16 @@ export async function createSession(options, dependencies: Dependencies = {}) {
         stateRoot: dependencies.stateRoot,
       });
     }
-    return await openSession(vm, { agent, project, env, state, clipboard, preview, control });
+    return await openSession(vm, {
+      agent,
+      project,
+      env,
+      state,
+      clipboard,
+      preview,
+      control,
+      clock,
+    });
   } catch (error) {
     await Promise.allSettled([control?.close(), vm?.close(), clipboard?.close()]);
     if (signal?.aborted) throw new Error("Agent startup cancelled; no host fallback.");
@@ -170,7 +192,7 @@ export async function createSession(options, dependencies: Dependencies = {}) {
 // The host side of an agy login/logout session: only the shared agy-auth
 // directory is mounted, never a workspace or Git directory.
 function authMounts(sdk, dependencies) {
-  const { RealFSProvider, ReadonlyProvider, MemoryProvider, SandboxVfsProvider } = sdk;
+  const { ReadonlyProvider, nativeMounts } = sdk;
   const stateRoot = dependencies.stateRoot ?? path.join(os.homedir(), ".local/state/agent-vm");
   const authDir = agyAuthDirectory(stateRoot);
   fs.mkdirSync(authDir, { recursive: true, mode: 0o700 });
@@ -178,28 +200,35 @@ function authMounts(sdk, dependencies) {
     throw new Error("Agent state root must not be a symlink; repair it on the Mac.");
   for (const directory of [".pi", ".claude"])
     fs.mkdirSync(path.join(authDir, directory), { recursive: true, mode: 0o700 });
+  const realAuthDir = fs.realpathSync(authDir);
   const mounts = {
-    [HOME]: new SandboxVfsProvider(new RealFSProvider(authDir), {
-      before: providerGuard(authDir, {
+    [HOME]: nativeMounts.host(realAuthDir),
+    [HOME + "/.pi"]: new ReadonlyProvider(nativeMounts.memory()),
+    [HOME + "/.claude"]: new ReadonlyProvider(nativeMounts.memory()),
+  };
+  const hooks = {
+    before: vfsGuard([
+      {
+        mountPath: HOME,
+        root: realAuthDir,
         readOnly: [CONFIG_DIR],
         protectedNames: [".pi", ".claude"],
-      }),
-    }),
-    [HOME + "/.pi"]: new ReadonlyProvider(new MemoryProvider()),
-    [HOME + "/.claude"]: new ReadonlyProvider(new MemoryProvider()),
+      },
+    ]),
   };
-  return { mounts, state: authDir };
+  return { mounts, hooks, state: authDir };
 }
 
 // The host side of a project session: what the guest may see, and where its
-// state lives. Returns the mounts by guest path and the state directory.
+// state lives. Returns the mounts by guest path, top-level VFS hooks, and the state directory.
 async function hostMounts(
   sdk,
   { agent, project, resources, outputDirectory, theme },
   dependencies,
 ) {
-  const { RealFSProvider, ReadonlyProvider, MemoryProvider, SandboxVfsProvider } = sdk;
+  const { RealFSProvider, ReadonlyProvider, MemoryProvider, nativeMounts } = sdk;
   const mounts = {};
+  const guardedMounts: GuardMount[] = [];
   const stateRoot = dependencies.stateRoot ?? path.join(os.homedir(), ".local/state/agent-vm");
   const roPaths = [CONFIG_DIR];
   const hidden = [path.join(project.workspace, "_models")];
@@ -219,15 +248,19 @@ async function hostMounts(
       /* Absent host state. */
     }
   }
-  const real = (root, guardOptions = {}) =>
-    new SandboxVfsProvider(new RealFSProvider(root), {
-      before: providerGuard(root, {
-        readOnly: roPaths,
-        hidden,
-        gitCommon: project.common,
-        ...guardOptions,
-      }),
+  const hostMount = (mountPath: string, root: string, guardOptions: Partial<GuardMount> = {}) => {
+    const realRoot = fs.realpathSync(root);
+    const hide = relativeHiddenPaths(realRoot, hidden);
+    mounts[mountPath] = nativeMounts.host(realRoot, hide.length ? { hide } : undefined);
+    guardedMounts.push({
+      mountPath,
+      root: realRoot,
+      readOnly: roPaths,
+      hidden,
+      gitCommon: project.common,
+      ...guardOptions,
     });
+  };
   const memory = new MemoryProvider();
   const put = async (file, content) => {
     await memory.mkdir(path.posix.dirname(file), { recursive: true });
@@ -238,9 +271,9 @@ async function hostMounts(
       await handle.close();
     }
   };
-  mounts[project.workspace] = real(project.workspace);
+  hostMount(project.workspace, project.workspace);
   if (project.common && !inside(project.workspace, project.common))
-    mounts[project.common] = real(project.common);
+    hostMount(project.common, project.common);
   // Keep only this agent/project's mutable home, never the user's real home.
   const state = path.join(stateRoot, project.key, agent, "home");
   fs.mkdirSync(state, { recursive: true, mode: 0o700 });
@@ -298,14 +331,14 @@ async function hostMounts(
       if (error.code !== "EEXIST") throw error;
     }
   }
-  mounts[HOME] = real(state, agent === "agy" ? { protectedNames: [".pi", ".claude"] } : {});
-  mounts[HOME + "/.pi"] = new ReadonlyProvider(new MemoryProvider());
-  mounts[HOME + "/.claude"] = new ReadonlyProvider(new MemoryProvider());
+  hostMount(HOME, state, agent === "agy" ? { protectedNames: [".pi", ".claude"] } : {});
+  mounts[HOME + "/.pi"] = new ReadonlyProvider(nativeMounts.memory());
+  mounts[HOME + "/.claude"] = new ReadonlyProvider(nativeMounts.memory());
   if (agent === "agy") {
     mounts["/etc/agent-auth"] = new ReadonlyProvider(new RealFSProvider(authDir));
   } else {
     fs.mkdirSync(path.join(state, ".gemini"), { recursive: true, mode: 0o700 });
-    mounts[HOME + "/.gemini"] = new ReadonlyProvider(new MemoryProvider());
+    mounts[HOME + "/.gemini"] = new ReadonlyProvider(nativeMounts.memory());
   }
   await put("/gitconfig", globalGitConfig(project.identity, project.gitSettings));
   const checkout = path.resolve(CONFIG_DIR, "../../..");
@@ -382,7 +415,8 @@ async function hostMounts(
     mounts["/pi-output"] = new ReadonlyProvider(new RealFSProvider(outputDirectory));
   for (const [guest, host] of Object.entries(resources))
     mounts[guest] = new ReadonlyProvider(new RealFSProvider(host));
-  return { mounts, state };
+  // Build the guard after roPaths has all read-only host roots.
+  return { mounts, hooks: { before: vfsGuard(guardedMounts) }, state };
 }
 
 // Boots the guest: every stage runs as root in the VM and must succeed, or the
@@ -400,6 +434,7 @@ async function bootGuest(
     signal,
     definitions,
     secretEnv,
+    clock,
   }: Abortable & {
     agent: string;
     project: ReturnType<typeof projectInfo> | null;
@@ -410,6 +445,7 @@ async function bootGuest(
     fingerprint: string;
     definitions: Record<string, Secret>;
     secretEnv: Record<string, string>;
+    clock: { now: () => number; monotonic: () => number };
   },
 ) {
   const checked = async (stage, command, opts = {}) => {
@@ -446,10 +482,10 @@ async function bootGuest(
   const marker = JSON.parse(await vm.fs.readFile("/etc/agent-image.json", { encoding: "utf8" }));
   if (marker.fingerprint !== fingerprint)
     throw new Error("Guest image is stale; run agent-vm build on the Mac.");
-  // Gondolin backdates its TLS interception certificates by only five minutes
-  // and re-syncs the guest clock only when an idle VM resumes. Mac sleep leaves
-  // a busy guest behind, failing HTTPS to newly seen hosts and apt's date checks.
-  await checked("guest clock sync", setClock());
+  // Gondolin backdates its TLS interception certificates by only five minutes,
+  // and krun lacks QMP idle pause so it never re-syncs the guest clock on resume.
+  // Mac sleep leaves the guest behind, failing HTTPS to newly seen hosts and apt's date checks.
+  await checked("guest clock sync", setClock(clock.now));
   // Everything else the guest needs before an agent starts is guest/boot.ts,
   // run as root by the image's Node. It names the stage that fails.
   const plan = {
@@ -491,18 +527,25 @@ async function bootGuest(
 
 // What the agent's side holds: the VM, its optional host-only preview control,
 // and the only ways to run or write anything, all as the guest's user.
-async function openSession(vm, { agent, project, env, state, clipboard, preview, control }) {
-  // Claude keeps its VM busy for the whole session. Pi's VM idles
-  // between tool calls, and Gondolin re-syncs it when it resumes.
-  const clockTimer =
-    agent === "pi"
-      ? null
-      : setInterval(() => {
-          Promise.resolve()
-            .then(() => vm.exec(setClock()))
-            .catch(() => {});
-        }, 30_000);
-  clockTimer?.unref();
+async function openSession(vm, { agent, project, env, state, clipboard, preview, control, clock }) {
+  // krun lacks QMP idle pause, so no agent gets automatic clock re-sync after
+  // Mac sleep. Compare wall and monotonic time on a host interval and only sync
+  // the guest clock when they diverge by more than five seconds.
+  let lastWall = clock.now();
+  let lastMono = clock.monotonic();
+  const clockTimer = setInterval(() => {
+    const wall = clock.now();
+    const mono = clock.monotonic();
+    const drift = Math.abs(wall - lastWall - (mono - lastMono));
+    lastWall = wall;
+    lastMono = mono;
+    if (drift > 5_000) {
+      Promise.resolve()
+        .then(() => vm.exec(setClock(clock.now)))
+        .catch(() => {});
+    }
+  }, 15_000);
+  clockTimer.unref();
   let closed = false;
   return {
     vm,
