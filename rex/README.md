@@ -17,7 +17,7 @@ programs**. Rex's CLI and API call tabs "windows"; they are not macOS windows.
 | **Cmd+Shift+N** | New: type a branch name and get its worktree as a focused tab. |
 | **Cmd+Shift+O** | Open: pick a worktree, or a local branch without one. |
 | **Cmd+Shift+Backspace** | Delete: after confirming, close this worktree's tab and remove its checkout. The branch stays. |
-| **Cmd+Shift+E** | Files: toggle a built-in File Browser split rooted at this worktree (1.1.0-preview+). |
+| **Cmd+Shift+E** | Files: toggle a built-in File Browser split in the current folder (1.1.0-preview+). |
 | **Cmd+K** | Switch between Rex sessions. |
 | **Cmd+Shift+P** | Command palette, with the same actions under **Worktrees**. |
 | **Shift+Cmd+T** | Undo Close: for about a minute, reopen the pane or tab you closed. |

@@ -7,7 +7,7 @@ test transcripts and intermediate fixes live in `git log`; entries through
 ## 202701
 
 - 20270102: In Rex (`1.1.0-preview`), **Cmd+Shift+E** toggles a File Browser
-  split rooted at the current worktree, Delete allows local File Browser and
+  split in the current folder, Delete allows local File Browser and
   Viewer companion panes in the same tab, and **Apply Appearance Preferences**
   turns on automatic close confirmation.
 - 20270101: `main` requires up-to-date rebase-only pull requests with linear
