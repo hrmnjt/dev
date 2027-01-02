@@ -17,9 +17,10 @@ programs**. Rex's CLI and API call tabs "windows"; they are not macOS windows.
 | **Cmd+Shift+N** | New: type a branch name and get its worktree as a focused tab. |
 | **Cmd+Shift+O** | Open: pick a worktree, or a local branch without one. |
 | **Cmd+Shift+Backspace** | Delete: after confirming, close this worktree's tab and remove its checkout. The branch stays. |
+| **Cmd+Shift+E** | Files: toggle a built-in File Browser split rooted at this worktree (1.1.0-preview+). |
 | **Cmd+Shift+V** | Preview: pick a running Gondolin VM to turn its loopback preview port on, off, switch or open. |
 | **Cmd+K** | Switch between Rex sessions (`j`/`k` navigates switcher, palette and activity). |
-| **Cmd+Shift+P** | Command palette, with the same actions under **Worktrees** and **Agent VMs**. |
+| **Cmd+Shift+P** | Command palette: **Worktrees** (incl. **Clean Merged Worktrees**) and **Agent VMs**. |
 | **Shift+Cmd+T** | Undo Close: for about a minute, reopen the pane or tab you closed. |
 
 Every Ctrl key still reaches the shell, Neovim and Pi. In a prompt, type to
@@ -38,9 +39,11 @@ answer wins across connected apps.
   branches without one, newest commit first. A worktree whose directory is gone
   is marked `missing`. Return focuses the tab, reopens a closed worktree, or
   creates the worktree for a branch.
-- **Delete** shows **Cancel** first. The other row names the branch, project
-  and path, the programs it will stop and the ignored files that go with the
-  checkout.
+- **Delete** shows **Cancel** first; the other row names branch, path, stopped
+  programs and deleted ignored files. **Clean Merged Worktrees** fetches
+  (`--prune`), picks clean linked worktrees whose upstream is gone and commits
+  are on `origin/main` (or `main`), confirms with **Cancel** first, closes tabs,
+  removes checkouts and deletes those merged branches.
 - **Projects** are the checkouts in the `projects` table of `init.lua`, marked
   `session open`, `session closed`, `current session` or `missing`. A typed
   path is used once and never saved. Outside a Git checkout, New and Open ask
@@ -68,13 +71,12 @@ rules; `rex block call -b "$REX_BLOCK" program_resume_records` explains misses.
   project list. It refuses the primary checkout; a worktree that is dirty,
   locked or has submodules; an unfinished rebase, merge, cherry-pick, revert or
   bisect; a detached HEAD whose commits no branch or tag keeps; a tab with
-  terminals elsewhere, with remote or unknown blocks, or with a twin on the
-  same checkout.
-- **Delete never forces and never deletes a branch.** It closes only that tab,
-  for real, before Git removes the checkout; other tabs and their programs are
-  untouched. Closing the last tab first opens one on the primary checkout. Git
-  removes ignored files with the checkout, which is why the confirmation names
-  them. Its close cannot be undone.
+  terminals elsewhere, with remote or unknown blocks (local File Browser and
+  Viewer splits are allowed), or with a twin on the same checkout.
+- **Delete never forces; only Clean Merged deletes a merged branch.** Tabs
+  close for real before Git runs; other tabs stay untouched. Closing the last
+  tab opens one on primary first. Ignored files go with the checkout (named in
+  confirmation). Close cannot be undone.
 - **If Git refuses the removal,** Delete says why. The checkout and branch
   remain and the tab is closed: reopen it with **Cmd+Shift+O**. The removal runs
   detached, so stopping the action cannot leave it half done.
