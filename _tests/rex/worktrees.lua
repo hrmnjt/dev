@@ -38,13 +38,7 @@ dofile = function(path)
 end
 real_dofile(root .. "/rex/.config/rex/init.lua")
 local context = { session_id = "source", block_id = "block" }
-local modes = {
-  worktree_new = "new",
-  worktree_open = "open",
-  worktree_delete = "delete",
-  project_switch = "project",
-  worktree_clean = "clean",
-}
+local modes = { worktree_new = "new", worktree_open = "open", worktree_delete = "delete", project_switch = "project" }
 for name, mode in pairs(modes) do
   wiring.actions[name].run(context)
   local call = table.remove(wiring.calls)
@@ -63,8 +57,8 @@ local function refused(ctx, names)
   end
   assert(#wiring.calls == 0, "a refused action reached the module")
 end
-local terminal_actions = { "worktree_new", "worktree_open", "worktree_delete", "worktree_clean" }
-refused({}, { "worktree_new", "worktree_open", "worktree_delete", "project_switch", "worktree_clean" }) -- no session
+local terminal_actions = { "worktree_new", "worktree_open", "worktree_delete" }
+refused({}, { "worktree_new", "worktree_open", "worktree_delete", "project_switch" }) -- no session
 refused({ session_id = "source" }, terminal_actions) -- no terminal block
 wiring.host = "remote"
 refused(context, terminal_actions)
@@ -73,7 +67,7 @@ assert(table.remove(wiring.calls).mode == "project")
 wiring.host, wiring.directory = "local", nil
 refused(context, terminal_actions) -- the terminal's directory is unknown
 wiring.directory, wiring.deployed = "/repo with spaces", false
-refused(context, { "worktree_new", "worktree_open", "worktree_delete", "project_switch", "worktree_clean" })
+refused(context, { "worktree_new", "worktree_open", "worktree_delete", "project_switch" })
 rex, io.open, dofile = real, real_open, real_dofile
 
 local core = dofile(root .. "/rex/.config/rex/worktrees.lua")
@@ -619,105 +613,6 @@ test("Delete allows local File Browser and Viewer companions, still refuses remo
     f.server.foreign_block = nil
   end
 end)
-test(
-  "Clean Merged removes clean merged/rebased gone-upstream worktrees and keeps dirty, unmerged, foreign and primary",
-  function(f)
-    local bare = f.root .. "/origin.git"
-    git(f.root, "init", "--bare", "-b", "main", bare)
-    git(f.primary, "remote", "add", "origin", bare)
-    git(f.primary, "push", "-u", "origin", "main")
-
-    -- Merged branch (fast-forward into main, then remote deleted).
-    local merged_path = f.root .. "/repo with spaces-merged"
-    git(f.primary, "worktree", "add", "-b", "feat/merged", merged_path, "main")
-    write(merged_path .. "/merged.txt", "merged\n")
-    git(merged_path, "add", "merged.txt")
-    git(merged_path, "commit", "-m", "merged change")
-    git(merged_path, "push", "-u", "origin", "feat/merged")
-    git(f.primary, "merge", "--ff-only", "feat/merged")
-    git(f.primary, "push", "origin", "main")
-    git(f.primary, "push", "origin", "--delete", "feat/merged")
-
-    -- Rebased branch (replayed onto main, then remote deleted).
-    local rebased_path = f.root .. "/repo with spaces-rebased"
-    git(f.primary, "worktree", "add", "-b", "feat/rebased", rebased_path, "main")
-    write(rebased_path .. "/rebased.txt", "rebased\n")
-    git(rebased_path, "add", "rebased.txt")
-    git(rebased_path, "commit", "-m", "rebased change")
-    git(rebased_path, "push", "-u", "origin", "feat/rebased")
-    git(f.primary, "cherry-pick", "feat/rebased")
-    git(f.primary, "push", "origin", "main")
-    git(f.primary, "push", "origin", "--delete", "feat/rebased")
-
-    -- Dirty merged branch (gone upstream, must be skipped).
-    local dirty_path = f.root .. "/repo with spaces-dirty"
-    git(f.primary, "worktree", "add", "-b", "feat/dirty", dirty_path, "main")
-    git(dirty_path, "push", "-u", "origin", "feat/dirty")
-    git(f.primary, "push", "origin", "--delete", "feat/dirty")
-    write(dirty_path .. "/untracked", "keep\n")
-
-    -- Unmerged branch with gone upstream (must be skipped).
-    local unmerged_path = f.root .. "/repo with spaces-unmerged"
-    git(f.primary, "worktree", "add", "-b", "feat/unmerged", unmerged_path, "main")
-    write(unmerged_path .. "/wip.txt", "wip\n")
-    git(unmerged_path, "add", "wip.txt")
-    git(unmerged_path, "commit", "-m", "wip")
-    git(unmerged_path, "push", "-u", "origin", "feat/unmerged")
-    git(f.primary, "push", "origin", "--delete", "feat/unmerged")
-
-    -- Merged branch whose tab has a terminal in another checkout (must be skipped).
-    local foreign_path = f.root .. "/repo with spaces-foreign"
-    git(f.primary, "worktree", "add", "-b", "feat/foreign", foreign_path, "main")
-    git(foreign_path, "push", "-u", "origin", "feat/foreign")
-    git(f.primary, "push", "origin", "--delete", "feat/foreign")
-
-    -- Open tabs inside the project's single session: merged-tab is clean;
-    -- source-tab mixes foreign_path with primary so feat/foreign must be skipped.
-    f.server.paths.source = { foreign_path, f.primary }
-    f.server.tabs.source = {
-      {
-        window_id = "merged-tab",
-        block_id = "merged-block",
-        path = merged_path,
-        layers = { { blocks = { { block_id = "merged-block", host_id = "local", creator_name = TERMINAL } } } },
-      },
-    }
-
-    -- Cancel first changes nothing.
-    local seen
-    palette(f, {
-      function(spec)
-        seen = spec.items
-        assert(seen[1].id == "cancel", "Cancel must be first")
-        assert(seen[2].id == "all", "Clean all row offered for multiple candidates")
-        return "cancel"
-      end,
-    })
-    f:action("clean", f.primary)
-    assert(f:trees() == 6 and #f.server.closed == 0, "cancel leaves every worktree and tab intact")
-    for _, item in ipairs(seen) do
-      assert(not item.title:find("dirty", 1, true), "dirty worktree must not be offered")
-      assert(not item.title:find("unmerged", 1, true), "unmerged worktree must not be offered")
-      assert(not item.title:find("foreign", 1, true), "foreign-terminal tab must not be offered")
-      assert(item.title ~= "Clean main", "primary checkout must never be offered")
-    end
-
-    -- Choosing "all" removes only merged + rebased worktrees and their branches.
-    palette(f, { "all" })
-    f:action("clean", f.primary)
-    assert(f:trees() == 4, "primary, dirty, unmerged and foreign remain")
-    assert(#f.server.closed == 1 and f.server.closed[1].window_id == "merged-tab")
-    local branches = git(f.primary, "for-each-ref", "--format=%(refname:short)", "refs/heads")
-    assert(not branches:find("feat/merged", 1, true), "merged branch deleted")
-    assert(not branches:find("feat/rebased", 1, true), "rebased branch deleted")
-    contains(branches, "main")
-    contains(branches, "feat/dirty")
-    contains(branches, "feat/unmerged")
-    contains(branches, "feat/foreign")
-    assert(read(dirty_path .. "/untracked") == "keep\n")
-    assert(read(unmerged_path .. "/wip.txt") == "wip\n")
-  end
-)
 test("when the last tab's replacement cannot open, nothing is closed", function(f)
   local path = f:worktree()
   f.server.create_failure = true
