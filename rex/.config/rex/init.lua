@@ -143,31 +143,10 @@ rex.action({
   end,
 })
 
-local function trim(value) return (value:gsub("^%s+", ""):gsub("%s+$", "")) end
-
 -- Toggle the built-in File Browser (Rex Server 1.1.0-preview+) in a split
--- beside the current pane, rooted at the tab's worktree.
+-- beside the current pane, opened in the terminal's current folder.
 local BROWSER_FLAVOR = "com.superlogical.fs.browser"
 local BROWSER_CREATOR = "com.superlogical.fs"
-local GIT_ENV = { GIT_DIR = false, GIT_WORK_TREE = false, GIT_COMMON_DIR = false, GIT_INDEX_FILE = false }
-
-local function browser_directory_option()
-  local list = checked(rex.call("block_creator.list"))
-  for _, creator in ipairs(list.creators or {}) do
-    for _, flavor in ipairs(creator.flavors or {}) do
-      if flavor.flavor == BROWSER_FLAVOR then
-        local props = flavor.options_schema and flavor.options_schema.properties
-        if type(props) == "table" then
-          for _, key in ipairs({ "path", "dir", "directory", "cwd", "root" }) do
-            if props[key] ~= nil then return key end
-          end
-        end
-        return false
-      end
-    end
-  end
-  return nil
-end
 
 local function files_action(ctx)
   if not ctx.session_id or not ctx.block_id then error("Run this action from a pane in the local Rex app", 0) end
@@ -222,39 +201,15 @@ local function files_action(ctx)
   end
   if not dir then error("Open a local terminal in this tab first", 0) end
 
-  local target_dir = dir
-  local top_ok, top_res = pcall(
-    rex.exec,
-    { "git", "-C", dir, "rev-parse", "--show-toplevel" },
-    { timeout = 5, env = GIT_ENV }
-  )
-  if top_ok and top_res and top_res.ok then
-    local top = trim((top_res.stdout or ""):match("^([^\n]+)") or "")
-    if top:sub(1, 1) == "/" then target_dir = top end
-  end
-
-  local dir_key = browser_directory_option()
-  if dir_key == nil then error("File browser requires Rex Server 1.1.0-preview or newer", 0) end
-  local options = dir_key and { [dir_key] = target_dir } or nil
-  local created = checked(rex.call("session.new_split", {
+  checked(rex.call("session.new_split", {
     session_id = ctx.session_id,
     anchor_id = ctx.block_id,
     direction = "horizontal",
     side = "after",
     ratio = 0.65,
     focus = true,
-    layout = rex.layout.block({ flavor = BROWSER_FLAVOR, options = options }),
+    layout = rex.layout.block({ flavor = BROWSER_FLAVOR, options = { working_dir = dir } }),
   }))
-  if not dir_key then
-    local new_id = created.block_id or (created.block_ids and created.block_ids[1])
-    if new_id then
-      pcall(rex.block.call, BROWSER_CREATOR, "go_to", {
-        session_id = ctx.session_id,
-        block_id = new_id,
-        path = target_dir,
-      })
-    end
-  end
 end
 
 rex.action({
