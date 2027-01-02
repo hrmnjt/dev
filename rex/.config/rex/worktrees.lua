@@ -3,6 +3,7 @@
 -- M.action, which asks in Rex's command palette.
 local M = {}
 local TERMINAL = "com.superlogical.terminal"
+local COMPANIONS = { ["com.superlogical.fs"] = true, ["com.superlogical.viewer"] = true }
 local BASE = "main"
 local function checked(value, err)
   if value == nil then error(err or "Rex returned no result", 0) end
@@ -615,43 +616,49 @@ local OPERATIONS = {
   { "REVERT_HEAD", "revert" },
   { "BISECT_LOG", "bisect" },
 }
+function Workflow:check_worktree_clean(tree)
+  if not tree or tree.path == self.primary then
+    return false, "Never delete the primary checkout or an unregistered directory"
+  end
+  if tree.locked or tree.prunable then return false, "Worktree is locked or unavailable; no tabs were closed" end
+  local status = self:git(tree.path, "status", "--porcelain=v1", "--untracked-files=all", "--ignore-submodules=none")
+  if status ~= "" then
+    return false, "Worktree has modified, staged, or untracked files; nothing will be force-removed"
+  end
+  -- A stopped rebase, bisect or similar keeps its state, and any commits it
+  -- has rewritten, only in this worktree's Git directory. Git removes that
+  -- too, and a clean tree doesn't show it.
+  local gitdir = line(self:git(tree.path, "rev-parse", "--absolute-git-dir"))
+  for _, operation in ipairs(OPERATIONS) do
+    if readable(gitdir .. "/" .. operation[1]) then
+      return false, "Worktree has an unfinished " .. operation[2] .. "; finish or abort it first"
+    end
+  end
+  -- Commits on a detached HEAD survive only while a branch or tag reaches them.
+  if tree.branch == "" and trim(self:git(tree.path, "for-each-ref", "--count=1", "--contains", "HEAD")) == "" then
+    return false, "Worktree is on a detached HEAD with commits no branch or tag keeps; create a branch first"
+  end
+  local index = self:git(tree.path, "ls-files", "--stage")
+  for entry in index:gmatch("[^\n]+") do
+    if entry:match("^160000 ") then return false, "Worktrees with submodules must be removed manually" end
+  end
+  return true
+end
 function Workflow:clean_target()
   self.trees = self:worktrees()
   local target
   for _, tree in ipairs(self.trees) do
     if tree.path == self.checkout then target = tree end
   end
-  if not target or self.checkout == self.primary then
-    fail("Never delete the primary checkout or an unregistered directory")
-  end
-  if target.locked or target.prunable then fail("Worktree is locked or unavailable; no tabs were closed") end
-  if self:git(self.checkout, "status", "--porcelain=v1", "--untracked-files=all", "--ignore-submodules=none") ~= "" then
-    fail("Worktree has modified, staged, or untracked files; nothing will be force-removed")
-  end
-  -- A stopped rebase, bisect or similar keeps its state, and any commits it
-  -- has rewritten, only in this worktree's Git directory. Git removes that
-  -- too, and a clean tree doesn't show it.
-  local gitdir = line(self:git(self.checkout, "rev-parse", "--absolute-git-dir"))
-  for _, operation in ipairs(OPERATIONS) do
-    if readable(gitdir .. "/" .. operation[1]) then
-      fail("Worktree has an unfinished " .. operation[2] .. "; finish or abort it first")
-    end
-  end
-  -- Commits on a detached HEAD survive only while a branch or tag reaches them.
-  if target.branch == "" and trim(self:git(self.checkout, "for-each-ref", "--count=1", "--contains", "HEAD")) == "" then
-    fail("Worktree is on a detached HEAD with commits no branch or tag keeps; create a branch first")
-  end
-  local index = self:git(self.checkout, "ls-files", "--stage")
-  for entry in index:gmatch("[^\n]+") do
-    if entry:match("^160000 ") then fail("Worktrees with submodules must be removed manually") end
-  end
+  local ok, reason = self:check_worktree_clean(target)
+  if not ok then fail(reason) end
   return target
 end
 -- Ignored files don't block `git worktree remove`, which deletes them with
 -- the checkout. Names up to three for the confirmation; nil when there are none.
-function Workflow:ignored()
+function Workflow:ignored(path)
   local names = {}
-  local raw = self:git(self.checkout, "status", "--porcelain=v1", "--ignored", "--untracked-files=normal")
+  local raw = self:git(path or self.checkout, "status", "--porcelain=v1", "--ignored", "--untracked-files=normal")
   for entry in raw:gmatch("[^\n]+") do
     local name = entry:match("^!! (.+)$")
     if name then table.insert(names, visible(name)) end
@@ -681,9 +688,52 @@ function Workflow:agents(session, block, programs)
     end
   end
 end
--- Checks the source tab strictly: one tab, only local terminals, all inside
--- this checkout. Returns its window, the session's tab count, and the
--- programs running in it (foreground programs and agents working or waiting).
+-- Strictly inspects a tab: only local terminals (all inside checkout_path) and
+-- local built-in File Browser / Viewer companion panes are allowed.
+function Workflow:validate_tab(session, window_id, checkout_path)
+  local directories, programs = {}, {}
+  self:attach(session)
+  local view = checked(self.rex.session.view({ session_id = session }))
+  local found = false
+  for _, window in ipairs(view.windows or {}) do
+    if window.window_id == window_id then
+      found = true
+      for _, layer in ipairs(window.layers or {}) do
+        for _, block in ipairs(layer.blocks or {}) do
+          if block.host_id ~= self.host then
+            fail("Source tab has unknown, remote, or unrelated blocks")
+          elseif COMPANIONS[block.creator_name] then
+            -- Local built-in File Browser / Viewer panes close cleanly with the tab.
+          elseif block.creator_name ~= TERMINAL then
+            fail("Source tab has unknown, remote, or unrelated blocks")
+          else
+            local process = self:process(session, block.block_id)
+            table.insert(directories, cwd(process) or false)
+            local foreground, child = process.foreground or {}, process.child or {}
+            if foreground.pid and foreground.pid ~= child.pid and foreground.name then
+              table.insert(programs, visible(foreground.name))
+            end
+            self:agents(session, block.block_id, programs)
+          end
+        end
+      end
+    end
+  end
+  if not found then fail("Source tab missing") end
+  if #directories == 0 then fail("Source tab has unknown terminal directories") end
+  for _, directory in ipairs(directories) do
+    if not directory or not inside(self:physical(directory), checkout_path) then
+      fail("Source tab has unknown, remote, or unrelated terminal directories")
+    end
+    if self:physical(line(self:git(directory, "rev-parse", "--show-toplevel"))) ~= checkout_path then
+      fail("Source tab has a terminal in another nested repository")
+    end
+  end
+  return programs
+end
+-- Checks the source tab strictly: one tab, only local terminals inside this
+-- checkout (plus local File Browser / Viewer panes). Returns its window, the
+-- session's tab count, and the programs running in it.
 function Workflow:validate_source()
   local session = self.args.source_session
   local windows = self:windows(session)
@@ -697,38 +747,29 @@ function Workflow:validate_source()
   if n ~= 1 or id ~= source.id or matches[id] ~= session then
     fail("Source tab missing or checkout has multiple tabs")
   end
-  -- Re-read only the source tab strictly; unrelated tabs cannot block deletion.
-  local directories, programs = {}, {}
-  self:attach(session)
-  local view = checked(self.rex.session.view({ session_id = session }))
-  for _, window in ipairs(view.windows or {}) do
-    if window.window_id == source.id then
-      for _, layer in ipairs(window.layers or {}) do
-        for _, block in ipairs(layer.blocks or {}) do
-          if block.host_id ~= self.host or block.creator_name ~= TERMINAL then
-            fail("Source tab has unknown, remote, or unrelated blocks")
-          end
-          local process = self:process(session, block.block_id)
-          table.insert(directories, cwd(process) or false)
-          local foreground, child = process.foreground or {}, process.child or {}
-          if foreground.pid and foreground.pid ~= child.pid and foreground.name then
-            table.insert(programs, visible(foreground.name))
-          end
-          self:agents(session, block.block_id, programs)
-        end
-      end
-    end
-  end
-  if #directories == 0 then fail("Source tab has unknown terminal directories") end
-  for _, directory in ipairs(directories) do
-    if not directory or not inside(self:physical(directory), self.checkout) then
-      fail("Source tab has unknown, remote, or unrelated terminal directories")
-    end
-    if self:physical(line(self:git(directory, "rev-parse", "--show-toplevel"))) ~= self.checkout then
-      fail("Source tab has a terminal in another nested repository")
-    end
-  end
+  local programs = self:validate_tab(session, source.id, self.checkout)
   return source.id, #windows, programs
+end
+-- Runs `git worktree remove` detached when supported so stopping the action
+-- cannot leave removal half-done. Never passes --force.
+function Workflow:remove_worktree(path)
+  local argv = git_argv(self.primary, "worktree", "remove", path)
+  local ok, start = pcall(function() return self.rex.exec.start end)
+  local handle = ok and start and start(argv, { env = GIT_ENV, detach = true }) or nil
+  local result = handle and handle:wait(20)
+  if not handle then result = self.rex.exec(argv, { timeout = 20, env = GIT_ENV }) end
+  if not result then
+    fail("Git is still removing " .. visible(path) .. " in the background; check `git worktree list` shortly")
+  end
+  if not result.ok then
+    fail(
+      "Git kept "
+        .. visible(path)
+        .. ": "
+        .. trim(result.stderr or result.stdout or "")
+        .. "\nIts tab is closed; reopen it with Open (Cmd+Shift+O)"
+    )
+  end
 end
 -- Delete asks in the palette, naming the project, branch and path, the
 -- programs it will stop and any ignored files that go with the checkout;
@@ -779,24 +820,159 @@ function Workflow:delete()
   for _, remaining in ipairs(self:windows(self.args.source_session)) do
     if remaining.id == window then fail("Rex tab is still running; checkout was not removed") end
   end
-  -- Git rechecks cleanliness and locks after the tab's programs stop. It runs
-  -- detached so it finishes even if this action is stopped.
-  local argv = git_argv(self.primary, "worktree", "remove", self.checkout)
-  local ok, start = pcall(function() return self.rex.exec.start end)
-  local handle = ok and start and start(argv, { env = GIT_ENV, detach = true }) or nil
-  local result = handle and handle:wait(20)
-  if not handle then result = self.rex.exec(argv, { timeout = 20, env = GIT_ENV }) end
-  if not result then
-    fail("Git is still removing " .. visible(self.checkout) .. " in the background; check `git worktree list` shortly")
+  -- Git rechecks cleanliness and locks after the tab's programs stop.
+  self:remove_worktree(self.checkout)
+  if fallback then self:focus(fallback[1], fallback[2]) end
+  return self.args.source_session
+end
+function Workflow:gone_branches()
+  local gone = {}
+  local raw =
+    self:git(self.primary, "for-each-ref", "refs/heads", "--format=%(refname:short)%09%(upstream:track,nobracket)")
+  for row in raw:gmatch("[^\n]+") do
+    local branch, track = row:match("^([^\t]+)\t(.*)$")
+    if branch and track == "gone" then gone[branch] = true end
   end
-  if not result.ok then
-    fail(
-      "Git kept "
-        .. visible(self.checkout)
-        .. ": "
-        .. trim(result.stderr or result.stdout or "")
-        .. "\nIts tab is closed; reopen it with Open (Cmd+Shift+O)"
-    )
+  return gone
+end
+function Workflow:merged_into(base_ref, branch)
+  local left =
+    trim(self:git(self.primary, "rev-list", "--count", "--cherry-pick", "--right-only", base_ref .. "..." .. branch))
+  return left == "0", left
+end
+local function clean_detail(candidate)
+  local parts = {}
+  if #candidate.programs > 0 then
+    table.insert(parts, "stops " .. table.concat(candidate.programs, ", "))
+  elseif candidate.window then
+    table.insert(parts, "closes its tab")
+  end
+  if candidate.ignored then table.insert(parts, candidate.ignored) end
+  table.insert(parts, "deletes merged branch")
+  return table.concat(parts, "; ")
+end
+-- Clean Merged finds linked worktrees whose upstream is gone and whose commits
+-- are already on origin/main (or local main) via merge or rebase. Cancel comes
+-- first. Each selected worktree is rechecked strictly right before closing its
+-- tab, removed without --force, and its merged local branch is deleted only
+-- after Git removes the checkout.
+function Workflow:clean_merged()
+  if trim(self:git(self.primary, "remote")) ~= "" then self:git(self.primary, "fetch", "--prune") end
+  local base_ref = "refs/remotes/origin/" .. BASE
+  if not self:try_git(self.primary, "show-ref", "--verify", "--quiet", base_ref) then
+    base_ref = "refs/heads/" .. BASE
+    self:git(self.primary, "show-ref", "--verify", "--quiet", base_ref)
+  end
+  local gone = self:gone_branches()
+  self.trees = self:worktrees()
+  local associations = self:associations(true)
+  local candidates, skipped = {}, {}
+  for _, tree in ipairs(self.trees) do
+    if tree.path ~= self.primary and tree.branch ~= "" and tree.branch ~= BASE and gone[tree.branch] then
+      local ok, reason = self:check_worktree_clean(tree)
+      if not ok then
+        table.insert(skipped, visible(tree.branch) .. ": " .. reason)
+      else
+        local merged, left = self:merged_into(base_ref, tree.branch)
+        if not merged then
+          table.insert(skipped, visible(tree.branch) .. ": " .. left .. " commit(s) not on " .. base_ref)
+        else
+          local matches = associations[tree.path] or {}
+          local n, window_id = count(matches)
+          if n > 1 then
+            table.insert(skipped, visible(tree.branch) .. ": multiple tabs")
+          else
+            local programs, tab_ok, tab_err = {}, true, nil
+            if n == 1 then
+              tab_ok, tab_err = pcall(self.validate_tab, self, matches[window_id], window_id, tree.path)
+              if tab_ok then programs = tab_err end
+            end
+            if not tab_ok then
+              table.insert(skipped, visible(tree.branch) .. ": " .. visible(tab_err))
+            else
+              table.insert(candidates, {
+                tree = tree,
+                session = window_id and matches[window_id] or nil,
+                window = window_id,
+                programs = programs,
+                ignored = self:ignored(tree.path),
+              })
+            end
+          end
+        end
+      end
+    end
+  end
+  if #candidates == 0 then
+    if #skipped > 0 then fail("No clean merged worktrees to remove (" .. table.concat(skipped, "; ") .. ")") end
+    fail("No merged worktrees with a gone upstream")
+  end
+  local items, by_id = {
+    { id = "cancel", title = "Cancel", subtitle = "Keep all worktrees and branches" },
+  }, {}
+  if #candidates > 1 then
+    local names = {}
+    for _, c in ipairs(candidates) do
+      table.insert(names, visible(c.tree.branch))
+    end
+    table.insert(items, {
+      id = "all",
+      title = "Clean all " .. #candidates .. " merged worktrees",
+      subtitle = table.concat(names, ", "),
+      detail = "closes tabs, removes checkouts and deletes merged branches",
+    })
+  end
+  for _, c in ipairs(candidates) do
+    local id = "one:" .. c.tree.path
+    by_id[id] = c
+    table.insert(items, {
+      id = id,
+      title = "Clean " .. visible(c.tree.branch),
+      icon = "folder",
+      subtitle = visible(basename(self.primary)) .. " · " .. visible(home_path(c.tree.path)),
+      detail = clean_detail(c),
+    })
+  end
+  local choice = self.ui:pick({
+    title = "Clean merged",
+    confirm = "Choose",
+    placeholder = #skipped > 0 and (#skipped .. " kept; check cleanliness or unmerged commits")
+      or ("Compared against " .. base_ref),
+    items = items,
+  })
+  if not choice or choice == "cancel" then return nil end
+  local targets = choice == "all" and candidates or { checked(by_id[choice], "Unknown worktree choice") }
+  local fallback
+  for _, target in ipairs(targets) do
+    local path, branch = target.tree.path, target.tree.branch
+    self.trees = self:worktrees()
+    local current
+    for _, tree in ipairs(self.trees) do
+      if tree.path == path then current = tree end
+    end
+    local ok, reason = self:check_worktree_clean(current)
+    if not ok then fail(visible(branch) .. ": " .. reason) end
+    local merged, left = self:merged_into(base_ref, branch)
+    if not merged then fail(visible(branch) .. ": " .. left .. " commit(s) not on " .. base_ref) end
+    local matches = self:associations(true)[path] or {}
+    local n, window_id = count(matches)
+    if n > 1 then fail(visible(branch) .. ": multiple tabs; close duplicates before cleaning") end
+    if n == 1 then
+      local session = matches[window_id]
+      self:validate_tab(session, window_id, path)
+      local windows = self:windows(session)
+      if #windows == 1 then
+        local primary = self.trees[1]
+        if not self:available(primary) then fail("Primary checkout unavailable; no tabs were closed") end
+        fallback = { self:create(primary) }
+      end
+      checked(self.rex.call("session.close_window", { session_id = session, window_id = window_id }))
+      for _, remaining in ipairs(self:windows(session)) do
+        if remaining.id == window_id then fail("Rex tab is still running; checkout was not removed") end
+      end
+    end
+    self:remove_worktree(path)
+    self:git(self.primary, "branch", "-D", branch)
   end
   if fallback then self:focus(fallback[1], fallback[2]) end
   return self.args.source_session
@@ -805,7 +981,13 @@ M.Workflow = Workflow
 
 -- Every action runs inside init.lua's own Rex action; cancelling returns nil
 -- instead of raising.
-local PALETTE = { new = "new_branch", open = "open", delete = "delete", project = "project" }
+local PALETTE = {
+  new = "new_branch",
+  open = "open",
+  delete = "delete",
+  project = "project",
+  clean = "clean_merged",
+}
 function M.action(mode, args, r)
   if not PALETTE[mode] then fail("Invalid worktree action") end
   -- Projects works from any pane; the others act on the focused terminal.
