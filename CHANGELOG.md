@@ -8,12 +8,8 @@ test transcripts and intermediate fixes live in `git log`; entries through
 
 - 20270102: In Rex (`1.1.0-preview`), **Cmd+Shift+E** toggles a File Browser
   split rooted at the current worktree, Delete allows local File Browser and
-  Viewer companion panes in the same tab, and **Clean Merged Worktrees** (from
-  the palette) safely removes merged worktrees and their gone-upstream branches.
-- 20270101: In Rex, **Cmd+Shift+V** toggles, switches or opens a running
-  Gondolin VM's preview port; `j`/`k` navigates switcher, palette and activity
-  lists; and **Apply Appearance Preferences** turns on automatic close
-  confirmation.
+  Viewer companion panes in the same tab, and **Apply Appearance Preferences**
+  turns on automatic close confirmation.
 - 20270101: `main` requires up-to-date rebase-only pull requests with linear
   history, `check (ubuntu-24.04)` passing, and no admin bypass; the repo
   settings enable branch update suggestions, auto-merge, and automatic branch
