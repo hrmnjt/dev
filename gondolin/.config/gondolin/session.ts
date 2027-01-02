@@ -33,13 +33,12 @@ type Dependencies = {
   keychainValue?: Parameters<typeof secretDefinitions>[1];
   stateRoot?: string;
   themeFile?: string;
-  clock?: { now: () => number; monotonic: () => number };
   startClipboard?: () => Promise<{ route: string; close: () => unknown }>;
 };
 type Abortable = { signal?: AbortSignal };
 
 // The command that sets the guest's clock to the Mac's.
-const setClock = (now = Date.now) => ["/bin/date", "-u", "-s", "@" + (now() / 1000).toFixed(3)];
+const setClock = () => ["/bin/date", "-u", "-s", "@" + (Date.now() / 1000).toFixed(3)];
 
 // Starts one VM for one agent session: checks the image and the options,
 // prepares the host side, boots the guest and returns the session. Whatever
@@ -89,7 +88,6 @@ export async function createSession(options, dependencies: Dependencies = {}) {
   const env: Record<string, string> = { ...guestEnv(secretEnv), TZ: timezone };
   // `just theme`'s selection (THEMES.md), for what is served and what boot sets.
   const theme = selectedTheme(dependencies.themeFile);
-  const clock = dependencies.clock ?? { now: () => Date.now(), monotonic: () => performance.now() };
   let clipboard, vm, control;
   try {
     // setup-token mounts no host path and keeps no state.
@@ -152,7 +150,6 @@ export async function createSession(options, dependencies: Dependencies = {}) {
       signal,
       definitions,
       secretEnv,
-      clock,
     });
     const preview = project ? createPreviewController(vm) : undefined;
     if (project && preview) {
@@ -165,14 +162,12 @@ export async function createSession(options, dependencies: Dependencies = {}) {
       });
     }
     return await openSession(vm, {
-      agent,
       project,
       env,
       state,
       clipboard,
       preview,
       control,
-      clock,
     });
   } catch (error) {
     await Promise.allSettled([control?.close(), vm?.close(), clipboard?.close()]);
@@ -434,7 +429,6 @@ async function bootGuest(
     signal,
     definitions,
     secretEnv,
-    clock,
   }: Abortable & {
     agent: string;
     project: ReturnType<typeof projectInfo> | null;
@@ -445,7 +439,6 @@ async function bootGuest(
     fingerprint: string;
     definitions: Record<string, Secret>;
     secretEnv: Record<string, string>;
-    clock: { now: () => number; monotonic: () => number };
   },
 ) {
   const checked = async (stage, command, opts = {}) => {
@@ -485,7 +478,7 @@ async function bootGuest(
   // Gondolin backdates its TLS interception certificates by only five minutes,
   // and krun lacks QMP idle pause so it never re-syncs the guest clock on resume.
   // Mac sleep leaves the guest behind, failing HTTPS to newly seen hosts and apt's date checks.
-  await checked("guest clock sync", setClock(clock.now));
+  await checked("guest clock sync", setClock());
   // Everything else the guest needs before an agent starts is guest/boot.ts,
   // run as root by the image's Node. It names the stage that fails.
   const plan = {
@@ -527,24 +520,16 @@ async function bootGuest(
 
 // What the agent's side holds: the VM, its optional host-only preview control,
 // and the only ways to run or write anything, all as the guest's user.
-async function openSession(vm, { agent, project, env, state, clipboard, preview, control, clock }) {
+async function openSession(vm, { project, env, state, clipboard, preview, control }) {
   // krun lacks QMP idle pause, so no agent gets automatic clock re-sync after
-  // Mac sleep. Compare wall and monotonic time on a host interval and only sync
-  // the guest clock when they diverge by more than five seconds.
-  let lastWall = clock.now();
-  let lastMono = clock.monotonic();
+  // Mac sleep. Sync periodically for every agent instead of comparing Date.now()
+  // against performance.now(): on macOS, Node's performance.now() uses
+  // mach_continuous_time(), which keeps advancing during sleep.
   const clockTimer = setInterval(() => {
-    const wall = clock.now();
-    const mono = clock.monotonic();
-    const drift = Math.abs(wall - lastWall - (mono - lastMono));
-    lastWall = wall;
-    lastMono = mono;
-    if (drift > 5_000) {
-      Promise.resolve()
-        .then(() => vm.exec(setClock(clock.now)))
-        .catch(() => {});
-    }
-  }, 15_000);
+    Promise.resolve()
+      .then(() => vm.exec(setClock()))
+      .catch(() => {});
+  }, 60_000);
   clockTimer.unref();
   let closed = false;
   return {

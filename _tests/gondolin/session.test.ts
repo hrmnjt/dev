@@ -324,7 +324,7 @@ test("Claude's served settings follow `just theme` at launch; the tracked file s
   );
 });
 
-test("guest clock follows the Mac from boot and syncs for all agents only on sleep jumps", async t => {
+test("guest clock follows the Mac from boot and syncs periodically for all agents", async t => {
   t.mock.timers.enable({ apis: ["setInterval"] });
   const syncs = f => f.calls.filter(c => c.command?.[0] === "/bin/date");
   const settle = () => new Promise(resolve => setImmediate(resolve));
@@ -338,46 +338,24 @@ test("guest clock follows the Mac from boot and syncs for all agents only on sle
       fs.mkdirSync(path.dirname(token), { recursive: true });
       fs.writeFileSync(token, "fixture-token");
     }
-    let wall = 1_700_000_000_000;
-    let mono = 10_000;
-    f.deps.clock = { now: () => wall, monotonic: () => mono };
     const session = await createSession({ agent, cwd: path.join(f.root, "workspace") }, f.deps);
     const [boot] = syncs(f);
     assert.equal(f.calls.indexOf(boot), 0, "the clock is set before any other guest command");
     assert.deepEqual(boot.command.slice(0, 3), ["/bin/date", "-u", "-s"]);
     assert.equal(boot.opts?.env, undefined);
-    assert.equal(boot.command[3], "@" + (wall / 1000).toFixed(3));
-    // Normal wall and monotonic progression does not fork /bin/date.
-    for (let i = 0; i < 3; i++) {
-      wall += 15_000;
-      mono += 15_000;
-      t.mock.timers.tick(15_000);
-      await settle();
-    }
-    assert.equal(syncs(f).length, 1, `${agent}: no sync when awake`);
-    // Wall clock jumping >5 s ahead of monotonic triggers exactly one sync.
-    wall += 315_000;
-    mono += 15_000;
-    t.mock.timers.tick(15_000);
+    assert.match(boot.command[3], /^@\d+\.\d{3}$/);
+    t.mock.timers.tick(59_999);
     await settle();
-    assert.equal(syncs(f).length, 2, `${agent}: sync on forward jump`);
-    assert.equal(syncs(f)[1].command[3], "@" + (wall / 1000).toFixed(3));
-    // Subsequent normal ticks stay quiet.
-    wall += 15_000;
-    mono += 15_000;
-    t.mock.timers.tick(15_000);
+    assert.equal(syncs(f).length, 1, `${agent}: not yet fired before 60 s`);
+    t.mock.timers.tick(1);
     await settle();
-    assert.equal(syncs(f).length, 2, `${agent}: no repeat sync after jump`);
-    // A backwards wall jump >5 s also triggers one sync.
-    wall -= 10_000;
-    mono += 15_000;
-    t.mock.timers.tick(15_000);
-    await settle();
-    assert.equal(syncs(f).length, 3, `${agent}: sync on backward jump`);
-    await session.close();
-    wall += 600_000;
-    mono += 15_000;
+    assert.equal(syncs(f).length, 2, `${agent}: sync at 60 s`);
+    assert.match(syncs(f)[1].command[3], /^@\d+\.\d{3}$/);
     t.mock.timers.tick(60_000);
+    await settle();
+    assert.equal(syncs(f).length, 3, `${agent}: sync at 120 s`);
+    await session.close();
+    t.mock.timers.tick(120_000);
     await settle();
     assert.equal(syncs(f).length, 3, `${agent}: no sync after close`);
   }
